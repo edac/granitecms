@@ -1,20 +1,22 @@
 import os
 from datetime import timedelta
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-INSTANCE = ROOT / "instance"
+from .paths import data_dir
+
+DATA = data_dir()
 
 
 class Config:
     SECRET_KEY = os.environ.get("SECRET_KEY", "dev-insecure-key")
     SQLALCHEMY_DATABASE_URI = os.environ.get(
-        "DATABASE_URL", f"sqlite:///{INSTANCE / 'granitecms.db'}"
+        "DATABASE_URL", f"sqlite:///{DATA / 'granitecms.db'}"
     )
     SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True}
-    MEDIA_DIR = os.environ.get("MEDIA_DIR", str(INSTANCE / "media"))
-    EXPORT_DIR = os.environ.get("EXPORT_DIR", str(INSTANCE / "exports"))
-    TMP_DIR = str(INSTANCE / "tmp")
+    DATA_DIR = str(DATA)
+    MEDIA_DIR = os.environ.get("MEDIA_DIR", str(DATA / "media"))
+    EXPORT_DIR = os.environ.get("EXPORT_DIR", str(DATA / "exports"))
+    BACKUP_DIR = os.environ.get("BACKUP_DIR", str(DATA / "backups"))
+    TMP_DIR = str(DATA / "tmp")
     MAX_CONTENT_LENGTH = 64 * 1024 * 1024
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"

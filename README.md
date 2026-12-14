@@ -1,8 +1,8 @@
 # GraniteCMS
 
-An internal CMS served by Flask and gunicorn. Signed-in staff build pages from
-blocks or code, manage themes and styles, keep small data tables that act as a
-database, and export the whole site as static files.
+A CMS for small teams. Signed-in staff build pages from blocks or code, manage
+themes and styles, keep small data tables that act as a database, and publish the
+whole site as static files that any web server can host.
 
 ## What it does
 
@@ -24,53 +24,68 @@ database, and export the whole site as static files.
   export folder as a complete website.
 - **Users** — local accounts with three roles: Admin, Editor, Viewer.
 
-## Setup
+## Install
 
-Requires Python 3.11+ and PostgreSQL (MySQL/MariaDB also supported).
-
-```bash
-sudo apt install python3-venv postgresql
-sudo -u postgres createuser granitecms --pwprompt
-sudo -u postgres createdb granitecms --owner granitecms
-
-cd /opt/granitecms
-python3 -m venv .venv
-.venv/bin/pip install -e .            # add ".[mysql]" for MySQL, ".[dev]" for tests
-cp .env.example .env                  # set SECRET_KEY and DATABASE_URL
-./scripts/fetch_vendor.sh             # only if granitecms/static/vendor is missing
-
-export FLASK_APP=wsgi
-.venv/bin/flask db upgrade            # create the tables
-.venv/bin/flask create-admin          # prompts for username and password
-.venv/bin/flask seed                  # optional: default theme and sample pages
-```
-
-Run it:
+Needs Linux with systemd and Python 3.11 or newer (`sudo apt install python3-venv` on
+Debian or Ubuntu). From a copy of this repository:
 
 ```bash
-.venv/bin/gunicorn -c gunicorn.conf.py wsgi:app     # http://127.0.0.1:8000
+sudo sh install.sh
 ```
 
-`deploy/granitecms.service` is a systemd unit and `deploy/nginx.conf.example` a
-reverse-proxy example. The proxy must send `X-Forwarded-Proto` (both examples do); on
-HTTPS the CMS then marks its cookies Secure and sends an HSTS header by itself.
-The service refuses to start while `SECRET_KEY` is missing or still the example value.
+That installs the program into `/usr/local/lib/granitecms`, creates the `granitecms`
+service account, writes the settings, creates the database and the first administrator
+(the password is printed once), and starts the service on `http://127.0.0.1:8000`.
 
-### MySQL / MariaDB
+Options for the setup step go after `--`:
 
-Set `DATABASE_URL=mysql+pymysql://user:pass@localhost/granitecms?charset=utf8mb4`
-and install with `.venv/bin/pip install -e ".[mysql]"`. The schema only uses
-portable column types, but the test suite has been run against PostgreSQL and
-SQLite, not MySQL.
+```bash
+sudo sh install.sh -- --proxy apache --server-name cms.example.org
+sudo sh install.sh -- --database postgresql+psycopg://granitecms:secret@localhost/granitecms
+```
+
+| Where | What |
+|---|---|
+| `/etc/granitecms/granitecms.env` | Settings (secret key, database, listen address) |
+| `/var/lib/granitecms/` | Uploads, exports, backups and the SQLite database |
+| `/usr/local/lib/granitecms/` | The program, in its own Python environment |
+
+**Database.** The default is a SQLite file, which suits a small team and needs no
+database server. For PostgreSQL or MySQL/MariaDB create an empty database and pass its
+URL with `--database` (MySQL also needs `pip install "granitecms[mysql]"` in the
+program's environment). The test suite runs on SQLite and PostgreSQL; MySQL is not
+verified yet.
+
+**Reverse proxy.** Keep the app on 127.0.0.1 and put Apache or nginx in front with
+HTTPS. `--proxy apache` or `--proxy nginx` writes a starting site file. The proxy must
+send `X-Forwarded-Proto`; on HTTPS the CMS then marks its cookies Secure and sends an
+HSTS header by itself.
+
+## Updating
+
+```bash
+sudo sh install.sh            # from an updated copy of the repository
+```
+
+When a site is already set up this takes a backup, installs the new version, applies
+database changes, restarts the service and runs the checks. If the database changes
+fail, the service keeps running the old version and the backup is named in the output.
 
 ## Commands
 
 | Command | Purpose |
 |---|---|
-| `flask db upgrade` | Apply database migrations |
-| `flask create-admin` | Create an administrator, or reset one's password |
-| `flask seed` | Add the default theme and sample content to an empty site |
-| `flask export` | Run a static export (for cron or deploy scripts); exits non-zero on failure |
+| `sudo granitecms doctor` | Check settings, permissions, database, service and proxy |
+| `sudo granitecms upgrade` | Back up, apply database changes, restart (run by `install.sh`) |
+| `sudo -u granitecms granitecms backup` | Save database and uploads to `/var/lib/granitecms/backups` (keeps 10) |
+| `sudo -u granitecms granitecms restore FILE` | Replace database and uploads from a backup (stop the service first) |
+| `sudo -u granitecms granitecms create-admin` | Create an administrator, or reset one's password |
+| `sudo -u granitecms granitecms export` | Run a static export (for cron); exits non-zero on failure |
+| `sudo granitecms adopt --from DIR` | Move an old single-folder install (`.env` + `instance/`) to the standard layout |
+| `sudo granitecms setup` | First-time setup; safe to run again, it keeps existing settings |
+
+Backups hold password hashes and are written readable only by the service account.
+Copy them off the machine: a backup on the same disk does not survive losing the disk.
 
 ## Templates
 
@@ -181,15 +196,25 @@ it with `python3 scripts/fetch_google_fonts.py`.
 ## Development
 
 ```bash
-.venv/bin/pip install -e ".[dev]"
+python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
+cp .env.example .env
+.venv/bin/granitecms db upgrade && .venv/bin/granitecms seed && .venv/bin/granitecms create-admin
+.venv/bin/granitecms run --debug                   # http://127.0.0.1:5000
 .venv/bin/pytest                                   # SQLite in memory
 TEST_DATABASE_URL=postgresql+psycopg://user:pass@localhost/granitecms_test .venv/bin/pytest
-.venv/bin/gunicorn -c gunicorn.conf.py --reload wsgi:app
 ```
 
-After changing models: `flask db migrate -m "what changed"`, review the file in
-`migrations/versions/`, then `flask db upgrade`.
+A source checkout keeps its settings in `.env` and its data in `instance/`, so it never
+touches an installed site on the same machine.
+
+After changing models: `granitecms db migrate -m "what changed"`, review the file in
+`granitecms/migrations/versions/`, then `granitecms db upgrade`.
 
 Layout: `granitecms/models` (tables), `granitecms/services` (renderer, block
-registry, exporter, table import/export, revisions), `granitecms/blueprints`
-(routes), `granitecms/templates/admin` and `granitecms/static/admin` (interface).
+registry, exporter, backups, checks), `granitecms/blueprints` (routes),
+`granitecms/manage.py` (the `granitecms` command), `granitecms/templates/admin` and
+`granitecms/static/admin` (interface).
+
+## Licence
+
+MIT. See `LICENSE`.

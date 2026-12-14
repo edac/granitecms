@@ -1,21 +1,21 @@
-# systemd unit for GraniteCMS. Install with:
-#   sudo cp deploy/granitecms.service /etc/systemd/system/
-#   sudo systemctl daemon-reload && sudo systemctl enable --now granitecms
+# Reference copy. `sudo granitecms setup` writes the real unit to /etc/systemd/system/
+# with the paths of your installation; you do not need to copy this file.
 [Unit]
-Description=GraniteCMS (gunicorn)
-After=network.target postgresql.service
+Description=GraniteCMS
+After=network.target postgresql.service mysql.service mariadb.service
 
 [Service]
-# Change to the account that owns /opt/granitecms and may write instance/.
 User=granitecms
 Group=granitecms
-WorkingDirectory=/opt/granitecms
-EnvironmentFile=/opt/granitecms/.env
-ExecStart=/opt/granitecms/.venv/bin/gunicorn -c gunicorn.conf.py wsgi:app
+WorkingDirectory=/var/lib/granitecms
+EnvironmentFile=/etc/granitecms/granitecms.env
+Environment=GRANITECMS_ENV=/etc/granitecms/granitecms.env GRANITECMS_DATA=/var/lib/granitecms
+ExecStart=/usr/local/lib/granitecms/bin/granitecms serve
 Restart=on-failure
 RestartSec=3
 NoNewPrivileges=true
 PrivateTmp=true
+ProtectSystem=full
 
 [Install]
 WantedBy=multi-user.target

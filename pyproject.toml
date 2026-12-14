@@ -1,7 +1,18 @@
 [project]
 name = "granitecms"
-version = "0.1.0"
-description = "Internal CMS with a block/code page builder, themes, data tables and static export"
+version = "0.2.0"
+description = "A CMS for small teams: block and code page builder, themes, data tables and static-site export"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+keywords = ["cms", "static site", "flask"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Framework :: Flask",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: Internet :: WWW/HTTP :: Site Management",
+]
 requires-python = ">=3.11"
 dependencies = [
     "Flask>=3.1",
@@ -15,19 +26,26 @@ dependencies = [
     "psycopg[binary]>=3.2",
 ]
 
+[project.urls]
+Homepage = "https://github.com/edac/granitecms"
+Issues = "https://github.com/edac/granitecms/issues"
+
+[project.scripts]
+granitecms = "granitecms.manage:main"
+
 [project.optional-dependencies]
 mysql = ["PyMySQL>=1.1"]
 dev = ["pytest>=8"]
 
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 include = ["granitecms*"]
 
 [tool.setuptools.package-data]
-granitecms = ["templates/**/*", "static/**/*"]
+granitecms = ["templates/**/*", "static/**/*", "migrations/*", "migrations/versions/*.py"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

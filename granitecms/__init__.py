@@ -8,12 +8,14 @@ from werkzeug.exceptions import HTTPException
 
 from .extensions import csrf, db, login_manager, migrate
 
-ENV_FILE = os.path.join(os.path.dirname(os.path.dirname(__file__)), ".env")
+from .paths import PACKAGE, env_file  # noqa: E402
+
+ENV_FILE = str(env_file())
 try:
     load_dotenv(ENV_FILE)
     ENV_UNREADABLE = False
 except PermissionError:
-    # .env is restricted to the service account; settings must come from the environment.
+    # The file is restricted to the service account; settings must come from the environment.
     ENV_UNREADABLE = True
 
 # Endpoints reachable without signing in.
@@ -34,12 +36,12 @@ def create_app(config=None):
     if ENV_UNREADABLE and "DATABASE_URL" not in os.environ and "SQLALCHEMY_DATABASE_URI" not in (config or {}):
         raise RuntimeError(
             f"{ENV_FILE} exists but this account may not read it, so the database settings are unknown. "
-            "Run the command as the account that owns the CMS, for example: sudo -u granitecms <command>")
+            "Run the command with sudo, or as the account that owns the CMS: sudo -u granitecms <command>")
     for key in ("MEDIA_DIR", "EXPORT_DIR", "TMP_DIR"):
         os.makedirs(app.config[key], exist_ok=True)
 
     db.init_app(app)
-    migrate.init_app(app, db)
+    migrate.init_app(app, db, directory=str(PACKAGE / "migrations"))
     csrf.init_app(app)
     login_manager.init_app(app)
     login_manager.login_view = "auth.login"

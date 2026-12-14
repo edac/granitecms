@@ -1,0 +1,81 @@
+name: tests
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  sqlite:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          allow-prereleases: true
+      - run: pip install -e ".[dev]"
+      - run: pytest -q
+
+  postgresql:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: granitecms_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -e ".[dev]"
+      - run: pytest -q
+        env:
+          TEST_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost/granitecms_test
+
+  mysql:
+    runs-on: ubuntu-latest
+    # MySQL has not been verified yet; this job reports without blocking until it has.
+    continue-on-error: true
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: mysql
+          MYSQL_DATABASE: granitecms_test
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd "mysqladmin ping -pmysql" --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -e ".[dev,mysql]"
+      - run: pytest -q
+        env:
+          TEST_DATABASE_URL: mysql+pymysql://root:mysql@127.0.0.1/granitecms_test?charset=utf8mb4
+
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install build && python -m build
+      - name: Install the wheel and set up a site in a scratch root
+        run: |
+          python -m venv /tmp/venv
+          /tmp/venv/bin/pip install dist/*.whl
+          cd /tmp && /tmp/venv/bin/granitecms setup --root /tmp/root
+          GRANITECMS_ENV=/tmp/root/etc/granitecms/granitecms.env GRANITECMS_DATA=/tmp/root/var/lib/granitecms \
+            /tmp/venv/bin/granitecms doctor --root /tmp/root
