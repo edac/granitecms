@@ -1,0 +1,68 @@
+{% extends "admin/base.html" %}
+{% from "admin/_macros.html" import icon, csrf, status_badge %}
+{% block content %}
+<div class="page-head">
+  <div><h1>{{ site_name }}</h1><p>Welcome back, {{ current_user.username }}. Here is where the site stands.</p></div>
+  {% if current_user.can_edit %}
+  <div class="actions">
+    <a class="btn" href="{{ url_for('pages.index') }}#new">{{ icon('plus') }}New page</a>
+    <a class="btn btn-primary" href="{{ url_for('exports.index') }}">{{ icon('rocket') }}Export site</a>
+  </div>
+  {% endif %}
+</div>
+
+<div class="grid grid-4" style="margin-bottom:16px">
+  <a class="card stat" href="{{ url_for('pages.index') }}" style="color:inherit;text-decoration:none"><div class="name">Pages</div><div class="value">{{ stats.pages }}</div><div class="extra">{{ stats.published }} published · {{ stats.drafts }} draft</div></a>
+  <a class="card stat" href="{{ url_for('pages.index') }}" style="color:inherit;text-decoration:none"><div class="name">Unpublished changes</div><div class="value">{{ stats.changed }}</div><div class="extra">Pages edited since publishing</div></a>
+  <a class="card stat" href="{{ url_for('tables.index') }}" style="color:inherit;text-decoration:none"><div class="name">Data tables</div><div class="value">{{ stats.tables }}</div><div class="extra">{{ stats.components }} component{{ '' if stats.components == 1 else 's' }}</div></a>
+  <a class="card stat" href="{{ url_for('media.index') }}" style="color:inherit;text-decoration:none"><div class="name">Media files</div><div class="value">{{ stats.media }}</div><div class="extra">Theme: {{ theme.name if theme else 'none' }}</div></a>
+</div>
+
+<div class="grid grid-main">
+  <div class="card table-card">
+    <div class="card-head"><h2>Recently edited</h2><span class="spacer"></span><a class="small" href="{{ url_for('pages.index') }}">All pages</a></div>
+    {% if recent %}
+    <table class="table">
+      <tbody>
+      {% for page in recent %}
+        <tr>
+          <td><a class="title-link" href="{{ url_for('pages.edit', page_id=page.id) }}">{{ page.title }}</a><div class="tree-path">{{ page.path }}</div></td>
+          <td>{{ status_badge(page.status) }}</td>
+          <td class="muted small nowrap">{{ page.updated_at|ago }}{% if page.updated_by %} by {{ page.updated_by.username }}{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="empty">{{ icon('file') }}<h3>No pages yet</h3><p>Create the first page to get started.</p><a class="btn btn-primary" href="{{ url_for('pages.index') }}#new">New page</a></div>
+    {% endif %}
+  </div>
+
+  <div class="stack">
+    <div class="card">
+      <div class="card-head"><h2>Last export</h2></div>
+      <div class="card-body">
+        {% if last_export %}
+          <div class="row" style="margin-bottom:8px">{{ status_badge(last_export.status) }}<span class="muted small">{{ last_export.started_at|ago }}</span></div>
+          <p class="muted small" style="margin:0">{{ last_export.page_count }} pages, {{ last_export.file_count }} files{% if last_export.warning_count %}, {{ last_export.warning_count }} warning{{ '' if last_export.warning_count == 1 else 's' }}{% endif %}.</p>
+        {% else %}
+          <p class="muted" style="margin:0">The site has not been exported yet.</p>
+        {% endif %}
+      </div>
+      <div class="card-foot"><a class="btn btn-sm" href="{{ url_for('exports.index') }}">Open export</a></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>Waiting to be published</h2></div>
+      {% if pending %}
+      <div class="asset-list">
+        {% for page in pending %}
+        <div class="asset"><a class="truncate" href="{{ url_for('pages.edit', page_id=page.id) }}">{{ page.title }}</a><span class="spacer"></span>{{ status_badge(page.status) }}</div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="card-body"><p class="muted" style="margin:0">Everything is published.</p></div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

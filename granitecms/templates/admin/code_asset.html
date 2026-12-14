@@ -1,0 +1,61 @@
+{% extends "admin/base.html" %}
+{% from "admin/_macros.html" import icon, csrf, post_button %}
+{% block title %}{{ asset.name }}{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/codemirror/codemirror.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/codemirror/material-darker.css') }}">
+{% endblock %}
+{% block crumbs %}<a href="{{ url_for('themes.index') }}">Themes</a>{{ icon('chevron-right') }}{% if theme %}<a href="{{ back }}">{{ theme.name }}</a>{% else %}<span>Shared</span>{% endif %}{{ icon('chevron-right') }}<span class="current">{{ asset.name }}</span>{% endblock %}
+{% block main %}
+{% set config = {
+  'name': asset.name, 'source': asset.source, 'mode': meta.mode, 'saveUrl': save_url, 'restoreUrl': restore_url,
+  'enabled': asset.enabled if kind == 'stylesheet' else true, 'isDefault': asset.is_default if kind == 'layout' else false,
+  'previewPath': pages[0].path if pages else '/', 'themeId': theme.id if theme else none, 'canEdit': current_user.can_edit } %}
+<div class="workspace" x-data="codeAsset({{ config|tojson|forceescape }})">
+  <div class="ws-bar">
+    <a class="btn btn-ghost btn-icon btn-sm" href="{{ back }}" title="Back" aria-label="Back">{{ icon('chevron-left') }}</a>
+    <input class="ws-title {{ 'mono' if kind == 'partial' }}" x-model="name" @input="dirty = true" aria-label="Name" :disabled="!{{ current_user.can_edit|tojson }}">
+    <span class="badge plain">{{ meta.label }}</span>
+    {% if kind == 'partial' %}<code>{{ '{% include "' }}<span x-text="name"></span>{{ '" %}' }}</code>{% endif %}
+    {% if kind == 'stylesheet' %}<label class="switch"><input type="checkbox" x-model="enabled" @change="dirty = true"><span class="track"></span><span>Enabled</span></label>{% endif %}
+    {% if kind == 'layout' %}<label class="switch" title="Used by pages that do not choose a layout"><input type="checkbox" x-model="isDefault" @change="dirty = true" :disabled="{{ asset.is_default|tojson }}"><span class="track"></span><span>Default layout</span></label>{% endif %}
+    <span class="spacer"></span>
+    <span class="save-state" :class="{ 'is-dirty': dirty }" x-text="saving ? 'Saving…' : (dirty ? 'Unsaved changes' : '')"></span>
+    <div class="menu-wrap" x-data="{ open: false }" @click.outside="open = false">
+      <button class="btn" @click="open = !open">{{ icon('history') }}History</button>
+      <div class="menu" x-show="open" x-cloak style="min-width:300px;max-height:360px;overflow:auto">
+        {% for revision in history %}
+        <div class="menu-item" style="cursor:default"><div><strong>{{ revision.created_at|dt }}</strong><div class="muted small">{{ revision.user.username if revision.user else 'system' }}{% if revision.label %} · {{ revision.label }}{% endif %}</div></div><span class="spacer"></span>
+          {% if loop.first %}<span class="badge plain">Latest</span>{% elif current_user.can_edit %}<button class="btn btn-sm" @click="restore({{ revision.id }})">Restore</button>{% endif %}</div>
+        {% else %}
+        <div class="menu-head">No saved versions yet. One is recorded each time you save.</div>
+        {% endfor %}
+      </div>
+    </div>
+    {% if current_user.can_edit %}
+    <button class="btn btn-primary" @click="save()" :disabled="saving" title="Save (Ctrl+S)">Save</button>
+    {{ post_button(delete_url, '', 'trash', 'btn btn-icon btn-danger', confirm='Delete the ' ~ kind ~ ' “' ~ asset.name ~ '”? This cannot be undone.', title='Delete') }}
+    {% endif %}
+  </div>
+  <div class="ws-body" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
+    <section class="pane">
+      <div class="pane-head"><span>{{ 'CSS' if kind == 'stylesheet' else 'HTML + Jinja' }}</span><span class="spacer"></span>
+        {% if kind == 'layout' %}<span style="text-transform:none;letter-spacing:0;font-weight:400">Needs <code>{{ '{{ head_tags }}' }}</code> and <code>{{ '{{ content }}' }}</code></span>{% endif %}</div>
+      <div class="code-host" x-ref="code"></div>
+    </section>
+    <section class="pane preview-pane">
+      <div class="pane-head" style="background:var(--surface)"><span>Preview</span><span class="faint" style="text-transform:none;letter-spacing:0;font-weight:400">updates when you save</span><span class="spacer"></span>
+        <select class="select select-sm" style="width:auto;text-transform:none;letter-spacing:0;font-weight:400" x-model="previewPath" aria-label="Preview page">
+          {% for p in pages %}<option value="{{ p.path }}">{{ p.title }}</option>{% endfor %}
+        </select></div>
+      <div class="preview-stage" x-ref="stage"><iframe class="preview-frame" x-ref="preview" :src="previewUrl" title="Preview" sandbox="{{ preview_sandbox }}"></iframe></div>
+    </section>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='vendor/codemirror/codemirror.js') }}"></script>
+{% for f in ['mode-xml', 'mode-javascript', 'mode-css', 'mode-htmlmixed', 'addon-overlay', 'mode-jinja2', 'addon-closetag', 'addon-closebrackets', 'addon-matchbrackets', 'addon-active-line'] %}
+<script src="{{ url_for('static', filename='vendor/codemirror/' ~ f ~ '.js') }}"></script>
+{% endfor %}
+{% endblock %}

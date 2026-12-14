@@ -1,0 +1,33 @@
+[project]
+name = "granitecms"
+version = "0.1.0"
+description = "Internal CMS with a block/code page builder, themes, data tables and static export"
+requires-python = ">=3.11"
+dependencies = [
+    "Flask>=3.1",
+    "SQLAlchemy>=2.0",
+    "Flask-SQLAlchemy>=3.1",
+    "Flask-Migrate>=4.1",
+    "Flask-Login>=0.6.3",
+    "Flask-WTF>=1.2",
+    "gunicorn>=23",
+    "python-dotenv>=1.0",
+    "psycopg[binary]>=3.2",
+]
+
+[project.optional-dependencies]
+mysql = ["PyMySQL>=1.1"]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["granitecms*"]
+
+[tool.setuptools.package-data]
+granitecms = ["templates/**/*", "static/**/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

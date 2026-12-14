@@ -1,0 +1,126 @@
+{% extends "admin/base.html" %}
+{% from "admin/_macros.html" import icon, csrf, post_button %}
+{% block title %}{{ table.name }}{% endblock %}
+{% block crumbs %}<a href="{{ url_for('tables.index') }}">Data tables</a>{{ icon('chevron-right') }}<span class="current">{{ table.name }}</span>{% endblock %}
+{% block main %}
+<div class="workspace" x-data="dataGrid(window.__state)">
+  <div class="ws-bar">
+    <a class="btn btn-ghost btn-icon btn-sm" href="{{ url_for('tables.index') }}" title="Back" aria-label="Back">{{ icon('chevron-left') }}</a>
+    <strong style="font-size:15px" x-text="table.name"></strong>
+    <code x-text="table.slug.includes('-') ? `tables['${table.slug}']` : 'tables.' + table.slug" title="How to reach this table in templates"></code>
+    {% for page in pages %}<a class="badge plain badge-accent" href="{{ url_for('pages.edit', page_id=page.id) }}" title="A page is generated for every row">Pages at {{ page.path|replace('{row}', '…') }}</a>{% endfor %}
+    <span class="spacer"></span>
+    <input class="input input-sm" style="width:200px" placeholder="Filter rows…" x-model="query" @input="page = 1" aria-label="Filter rows">
+    <template x-if="canEdit">
+      <div class="row">
+        <button class="btn btn-sm btn-danger" x-show="selected.length" x-cloak @click="deleteSelected()">{{ icon('trash') }}<span x-text="'Delete ' + selected.length"></span></button>
+        <button class="btn btn-sm" @click="openSchema()">{{ icon('columns') }}Columns</button>
+        <form method="post" action="{{ url_for('tables.import_upload') }}" enctype="multipart/form-data" class="inline-form">{{ csrf() }}
+          <input type="hidden" name="table_id" value="{{ table.id }}">
+          <label class="btn btn-sm" style="cursor:pointer">{{ icon('upload') }}Import<input type="file" name="file" accept=".csv,.tsv,.txt,.json" hidden onchange="this.form.submit()"></label></form>
+      </div>
+    </template>
+    <div class="menu-wrap" x-data="{ open: false }" @click.outside="open = false">
+      <button class="btn btn-sm" @click="open = !open">{{ icon('download') }}Export</button>
+      <div class="menu" x-show="open" x-cloak>
+        <a class="menu-item" href="{{ url_for('tables.export', table_id=table.id, fmt='csv') }}">CSV (.csv)</a>
+        <a class="menu-item" href="{{ url_for('tables.export', table_id=table.id, fmt='json') }}">JSON (.json)</a>
+      </div>
+    </div>
+    <template x-if="canEdit"><button class="btn btn-sm btn-primary" @click="addRow()">{{ icon('plus') }}Add row</button></template>
+  </div>
+
+  <div class="grid-wrap" x-ref="wrap">
+    <table class="dgrid">
+      <thead>
+        <tr>
+          <th class="gutter"><div class="gutter-inner"><input type="checkbox" :checked="allSelected" @change="toggleAll($event.target.checked)" aria-label="Select all rows"></div></th>
+          <template x-for="c in columns" :key="c.key">
+            <th><div class="th-inner" @click="sortBy(c.key)" :title="'Sort by ' + c.label">
+              <span x-text="c.label"></span><span x-show="c.required" class="faint" title="Required">*</span>
+              <span x-show="sort.key === c.key" x-text="sort.dir === 'asc' ? '↑' : '↓'"></span>
+              <span class="type" x-text="typeLabel(c.type)"></span></div></th>
+          </template>
+        </tr>
+      </thead>
+      <tbody x-ref="body">
+        <template x-for="(row, r) in pageRows" :key="row.id">
+          <tr :class="{ 'is-selected': selected.includes(row.id) }" :data-id="row.id">
+            <td class="gutter"><div class="gutter-inner">
+              <span class="grip" x-show="canReorder" title="Drag to reorder">{{ icon('grip') }}</span>
+              <span class="num" x-text="(page - 1) * pageSize + r + 1"></span>
+              <input type="checkbox" :value="row.id" x-model.number="selected" :aria-label="'Select row ' + (r + 1)"></div></td>
+            <template x-for="(c, ci) in columns" :key="c.key">
+              <td :class="{ 'is-number': c.type === 'number', 'is-editing': isEditing(row, c) }" tabindex="0" :data-r="r" :data-c="ci"
+                  @dblclick="startEdit(row, c)" @keydown="cellKey($event, row, c, r, ci)">
+                <template x-if="!isEditing(row, c)">
+                  <div class="cell">
+                    <template x-if="c.type === 'boolean'"><input type="checkbox" :checked="!!row.data[c.key]" :disabled="!canEdit" @change="commit(row, c, $event.target.checked)" :aria-label="c.label"></template>
+                    <template x-if="c.type === 'media' && row.data[c.key]"><img class="thumb" :src="Granite.mediaUrl(row.data[c.key])" alt=""></template>
+                    <template x-if="c.type !== 'boolean'"><span x-text="display(row.data[c.key])"></span></template>
+                  </div>
+                </template>
+                <template x-if="isEditing(row, c)">
+                  <div>
+                    <template x-if="c.type === 'longtext'"><textarea class="cell-input" x-model="editing.value" x-init="$nextTick(() => $el.focus())" @blur="finish()" @keydown.escape.stop.prevent="cancel()" @keydown.enter.ctrl.prevent="finish(r, ci, 1, 0)"></textarea></template>
+                    <template x-if="c.type === 'select'"><select class="cell-input" x-model="editing.value" x-init="$nextTick(() => $el.focus())" @blur="finish()" @change="finish()" @keydown.escape.stop.prevent="cancel()">
+                      <option value="">—</option><template x-for="o in c.options" :key="o"><option :value="o" x-text="o" :selected="o === editing.value"></option></template></select></template>
+                    <template x-if="c.type !== 'longtext' && c.type !== 'select'"><input class="cell-input" :type="c.type === 'date' ? 'date' : 'text'" :inputmode="c.type === 'number' ? 'decimal' : null" x-model="editing.value" x-init="$nextTick(() => { $el.focus(); if ($el.type === 'text') $el.select(); })"
+                      @blur="finish()" @keydown.escape.stop.prevent="cancel()" @keydown.enter.stop.prevent="finish(r, ci, 1, 0)" @keydown.tab.stop.prevent="finish(r, ci, 0, $event.shiftKey ? -1 : 1)"></template>
+                  </div>
+                </template>
+              </td>
+            </template>
+          </tr>
+        </template>
+      </tbody>
+    </table>
+    <div class="empty" x-show="!rows.length" x-cloak>{{ icon('table') }}<h3>This table has no rows</h3><p>Add a row, or import a CSV or JSON file.</p><button class="btn btn-primary" x-show="canEdit" @click="addRow()">Add the first row</button></div>
+    <div class="empty" x-show="rows.length && !filtered.length" x-cloak><p>No rows match “<span x-text="query"></span>”.</p></div>
+  </div>
+  <div class="grid-foot">
+    <span x-text="filtered.length === rows.length ? rows.length + (rows.length === 1 ? ' row' : ' rows') : filtered.length + ' of ' + rows.length + ' rows'"></span>
+    <span class="faint" x-show="canEdit">Double-click or press Enter to edit a cell · Tab moves across · Esc cancels</span>
+    <span class="spacer"></span>
+    <template x-if="pageCount > 1">
+      <div class="row">
+        <button class="btn btn-sm btn-icon" :disabled="page <= 1" @click="page--" aria-label="Previous page">{{ icon('chevron-left') }}</button>
+        <span x-text="'Page ' + page + ' of ' + pageCount"></span>
+        <button class="btn btn-sm btn-icon" :disabled="page >= pageCount" @click="page++" aria-label="Next page">{{ icon('chevron-right') }}</button>
+      </div>
+    </template>
+  </div>
+
+  <dialog class="modal modal-lg" x-ref="schema">
+    <div class="modal-head"><h2>Table and columns</h2><span class="spacer"></span><button class="btn btn-ghost btn-icon btn-sm" @click="$refs.schema.close()" aria-label="Close">{{ icon('x') }}</button></div>
+    <div class="modal-body">
+      <div class="form-grid" style="margin-bottom:6px">
+        <div class="field"><label>Table name</label><input class="input" x-model="draft.name"></div>
+        <div class="field"><label>Template key</label><input class="input mono" x-model="draft.slug"><p class="help">Changing this breaks templates and Data list blocks that use the old key.</p></div>
+        <div class="field span-2"><label>Description</label><input class="input" x-model="draft.description"></div>
+      </div>
+      <div class="section-title">Columns</div>
+      <div class="schema-row faint small" style="padding-bottom:0"><span></span><span>Label</span><span>Key</span><span>Type</span><span>Required</span><span></span></div>
+      <div x-ref="schemaList">
+        <template x-for="(c, i) in draft.columns" :key="c._id">
+          <div class="schema-row">
+            <span class="grip">{{ icon('grip') }}</span>
+            <input class="input input-sm" x-model="c.label" @input="if (c._new && !c._keyed) c.key = keyOf(c.label)" placeholder="Column label">
+            <input class="input input-sm mono" x-model="c.key" :disabled="!c._new" @input="c._keyed = true" :title="c._new ? 'Used in templates as row.' + c.key : 'Keys cannot change once a column exists'">
+            <select class="select select-sm" x-model="c.type"><template x-for="t in columnTypes" :key="t.value"><option :value="t.value" x-text="t.label" :selected="t.value === c.type"></option></template></select>
+            <label class="check" style="justify-content:center"><input type="checkbox" x-model="c.required" aria-label="Required"></label>
+            <button class="btn btn-ghost btn-icon btn-sm" @click="draft.columns.splice(i, 1)" title="Remove column" aria-label="Remove column">{{ icon('trash') }}</button>
+            <input class="input input-sm schema-options" x-show="c.type === 'select'" x-model="c._options" placeholder="Options, comma separated">
+          </div>
+        </template>
+      </div>
+      <button class="btn btn-sm" style="margin-top:8px" @click="addColumn()">{{ icon('plus') }}Add column</button>
+    </div>
+    <div class="modal-foot"><button class="btn" @click="$refs.schema.close()">Cancel</button><button class="btn btn-primary" @click="saveSchema()" :disabled="saving">Save changes</button></div>
+  </dialog>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>window.__state = {{ state|tojson }}; window.__state.can_edit = {{ current_user.can_edit|tojson }};</script>
+<script src="{{ url_for('static', filename='admin/js/grid.js') }}"></script>
+{% endblock %}

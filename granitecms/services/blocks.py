@@ -1,0 +1,332 @@
+"""Block type registry.
+
+A block instance stored on a page looks like::
+
+    {"id": "b_k3x9", "type": "heading", "props": {...}, "children": [...]}
+
+Each block type declares the fields that drive the inspector form and a Jinja
+template rendered in the sandbox. Templates receive ``props``, ``attrs`` (id and
+editor hooks for the root element), ``children`` (rendered child HTML) and
+``child_list`` (one entry per child), plus the normal page context.
+"""
+from dataclasses import dataclass, field
+
+from ..models import Component
+
+FIELD_TYPES = [
+    ("text", "Text"), ("textarea", "Multi-line text"), ("richtext", "Rich text"),
+    ("code", "Code"), ("number", "Number"), ("boolean", "Toggle"),
+    ("select", "Select"), ("color", "Colour"), ("media", "Media"),
+    ("url", "Link"), ("table", "Data table"), ("partial", "Partial"),
+]
+
+ADVANCED_FIELDS = [
+    {"key": "css_class", "label": "CSS class", "type": "text", "group": "Advanced"},
+    {"key": "anchor", "label": "Anchor ID", "type": "text", "group": "Advanced",
+     "help": "Sets the element id so links can jump to it."},
+]
+
+
+@dataclass
+class BlockType:
+    type: str
+    label: str
+    template: str
+    fields: list = field(default_factory=list)
+    icon: str = "square"
+    category: str = "Content"
+    container: bool = False
+    description: str = ""
+    prepare: object = None  # callable(props, renderer, ctx) -> extra template context
+    unpack_props: bool = False  # expose each prop as a top-level template variable
+    summary_key: str = ""  # prop shown beside the block in the outline
+
+    def defaults(self):
+        return {f["key"]: f.get("default", False if f["type"] == "boolean" else "")
+                for f in self.all_fields()}
+
+    def all_fields(self):
+        return list(self.fields) + ADVANCED_FIELDS
+
+    def to_dict(self):
+        return {"type": self.type, "label": self.label, "icon": self.icon,
+                "category": self.category, "container": self.container,
+                "description": self.description, "fields": self.all_fields(),
+                "defaults": self.defaults(), "summary_key": self.summary_key}
+
+
+def _opts(*pairs):
+    return [{"value": v, "label": l} for v, l in pairs]
+
+
+ALIGN = _opts(("left", "Left"), ("center", "Centre"), ("right", "Right"))
+PADDING = _opts(("none", "None"), ("s", "Small"), ("m", "Medium"), ("l", "Large"), ("xl", "Extra large"))
+
+
+def _prepare_datalist(props, renderer, ctx):
+    table = renderer.table(props.get("table"))
+    if table is None:
+        return {"rows": [], "columns": [], "items": [], "missing": True}
+    rows = list(renderer.table_rows(table.slug))
+    fcol, fval = props.get("filter_column"), str(props.get("filter_value") or "")
+    if fcol and fval != "":
+        rows = [r for r in rows if str(r.get(fcol, "")).strip().lower() == fval.strip().lower()]
+    sort = props.get("sort_by")
+    if sort:
+        rows.sort(key=lambda r: (r.get(sort) is None, _sort_key(r.get(sort))),
+                  reverse=props.get("sort_dir") == "desc")
+    try:
+        limit = int(props.get("limit") or 0)
+    except (TypeError, ValueError):
+        limit = 0
+    if limit > 0:
+        rows = rows[:limit]
+    wanted = [k.strip() for k in str(props.get("columns") or "").split(",") if k.strip()]
+    columns = [c for c in table.columns if not wanted or c["key"] in wanted]
+    if wanted:
+        columns.sort(key=lambda c: wanted.index(c["key"]))
+    items = []
+    if props.get("display") == "custom":
+        for index, row in enumerate(rows):
+            items.append(renderer.render_string(
+                props.get("template") or "", dict(ctx, row=row, index=index), "Data list template"))
+    image_col = next((c["key"] for c in columns if c["type"] == "media"), None)
+    text_cols = [c for c in columns if c["key"] != image_col]
+    return {"rows": rows, "columns": columns, "items": items, "missing": False,
+            "image_col": image_col, "title_col": text_cols[0] if text_cols else None,
+            "detail_cols": text_cols[1:]}
+
+
+def _sort_key(value):
+    if isinstance(value, bool):
+        return (0, int(value), "")
+    if isinstance(value, (int, float)):
+        return (0, value, "")
+    return (1, 0, str(value).lower())
+
+
+_CELL = """{% macro cell(row, c) -%}
+{%- set v = row[c.key] -%}
+{%- if v is none or v == '' -%}
+{%- elif c.type == 'boolean' -%}{{ 'Yes' if v else 'No' }}
+{%- elif c.type == 'url' -%}<a href="{{ v }}">{{ v }}</a>
+{%- elif c.type == 'email' -%}<a href="mailto:{{ v }}">{{ v }}</a>
+{%- elif c.type == 'media' -%}<img src="{{ media_url(v) }}" alt="" loading="lazy">
+{%- else -%}{{ v }}{%- endif -%}
+{%- endmacro %}"""
+
+BUILTIN = [
+    # ---- layout -------------------------------------------------------------
+    BlockType(
+        "section", "Section", category="Layout", icon="section", container=True,
+        description="Full-width band with background, padding and a centred container.",
+        fields=[
+            {"key": "width", "label": "Content width", "type": "select", "default": "normal",
+             "options": _opts(("narrow", "Narrow"), ("normal", "Normal"), ("wide", "Wide"), ("full", "Full"))},
+            {"key": "padding", "label": "Vertical padding", "type": "select", "default": "l", "options": PADDING},
+            {"key": "align", "label": "Text align", "type": "select", "default": "left", "options": ALIGN},
+            {"key": "background", "label": "Background", "type": "color"},
+            {"key": "text_color", "label": "Text colour", "type": "color"},
+            {"key": "background_image", "label": "Background image", "type": "media"},
+        ],
+        template="""<section{{ attrs }} class="g-section g-pad-{{ props.padding }} {{ props.css_class }}" style="{% if props.background %}background-color:{{ props.background }};{% endif %}{% if props.background_image %}background-image:url('{{ media_url(props.background_image) }}');background-size:cover;background-position:center;{% endif %}{% if props.text_color %}color:{{ props.text_color }};{% endif %}"><div class="g-container g-w-{{ props.width }} g-align-{{ props.align }}">{{ children }}</div></section>""",
+    ),
+    BlockType(
+        "columns", "Columns", category="Layout", icon="columns", container=True,
+        description="Responsive grid. Each child block becomes one cell.",
+        fields=[
+            {"key": "columns", "label": "Columns", "type": "select", "default": "2",
+             "options": _opts(("2", "2"), ("3", "3"), ("4", "4"), ("1-2", "1/3 + 2/3"), ("2-1", "2/3 + 1/3"))},
+            {"key": "gap", "label": "Gap", "type": "select", "default": "m",
+             "options": _opts(("s", "Small"), ("m", "Medium"), ("l", "Large"))},
+            {"key": "valign", "label": "Vertical align", "type": "select", "default": "start",
+             "options": _opts(("start", "Top"), ("center", "Middle"), ("end", "Bottom"), ("stretch", "Stretch"))},
+        ],
+        template="""<div{{ attrs }} class="g-columns g-cols-{{ props.columns }} g-gap-{{ props.gap }} g-valign-{{ props.valign }} {{ props.css_class }}">{% for child in child_list %}<div class="g-col">{{ child }}</div>{% endfor %}</div>""",
+    ),
+    BlockType(
+        "group", "Group", category="Layout", icon="group", container=True,
+        description="Stacks several blocks together, e.g. inside one column.",
+        fields=[
+            {"key": "style", "label": "Style", "type": "select", "default": "plain",
+             "options": _opts(("plain", "Plain"), ("card", "Card"), ("outline", "Outline"))},
+            {"key": "padding", "label": "Padding", "type": "select", "default": "none", "options": PADDING},
+            {"key": "background", "label": "Background", "type": "color"},
+            {"key": "align", "label": "Text align", "type": "select", "default": "left", "options": ALIGN},
+        ],
+        template="""<div{{ attrs }} class="g-group g-group-{{ props.style }} g-box-{{ props.padding }} g-align-{{ props.align }} {{ props.css_class }}"{% if props.background %} style="background-color:{{ props.background }}"{% endif %}>{{ children }}</div>""",
+    ),
+    BlockType(
+        "divider", "Divider / spacer", category="Layout", icon="divider",
+        fields=[
+            {"key": "style", "label": "Style", "type": "select", "default": "line",
+             "options": _opts(("line", "Line"), ("space", "Empty space"))},
+            {"key": "size", "label": "Size", "type": "select", "default": "m",
+             "options": _opts(("s", "Small"), ("m", "Medium"), ("l", "Large"))},
+        ],
+        template="""<hr{{ attrs }} class="g-divider g-divider-{{ props.style }} g-divider-{{ props.size }} {{ props.css_class }}">""",
+    ),
+    # ---- content ------------------------------------------------------------
+    BlockType(
+        "heading", "Heading", icon="heading", summary_key="text",
+        fields=[
+            {"key": "text", "label": "Text", "type": "text", "default": "Heading"},
+            {"key": "level", "label": "Level", "type": "select", "default": "h2",
+             "options": _opts(*[(f"h{i}", f"H{i}") for i in range(1, 7)])},
+            {"key": "align", "label": "Align", "type": "select", "default": "", "options": [{"value": "", "label": "Inherit"}] + ALIGN},
+        ],
+        template="""<{{ props.level or 'h2' }}{{ attrs }} class="g-heading {% if props.align %}g-align-{{ props.align }}{% endif %} {{ props.css_class }}">{{ props.text }}</{{ props.level or 'h2' }}>""",
+    ),
+    BlockType(
+        "richtext", "Rich text", icon="text", summary_key="html",
+        fields=[{"key": "html", "label": "Content", "type": "richtext", "default": "<p>Write something…</p>"}],
+        template="""<div{{ attrs }} class="g-richtext {{ props.css_class }}">{{ props.html|safe }}</div>""",
+    ),
+    BlockType(
+        "image", "Image", icon="image", summary_key="alt",
+        fields=[
+            {"key": "src", "label": "Image", "type": "media"},
+            {"key": "alt", "label": "Alt text", "type": "text"},
+            {"key": "caption", "label": "Caption", "type": "text"},
+            {"key": "link", "label": "Link", "type": "url"},
+            {"key": "size", "label": "Size", "type": "select", "default": "full",
+             "options": _opts(("full", "Full width"), ("auto", "Natural size"), ("small", "Small"), ("medium", "Medium"))},
+            {"key": "align", "label": "Align", "type": "select", "default": "center", "options": ALIGN},
+            {"key": "rounded", "label": "Rounded corners", "type": "boolean", "default": True},
+        ],
+        template="""<figure{{ attrs }} class="g-image g-image-{{ props.size }} g-align-{{ props.align }} {% if props.rounded %}g-rounded{% endif %} {{ props.css_class }}">{% if props.link %}<a href="{{ props.link }}">{% endif %}{% if props.src %}<img src="{{ media_url(props.src) }}" alt="{{ props.alt }}" loading="lazy">{% else %}<div class="g-placeholder">Choose an image</div>{% endif %}{% if props.link %}</a>{% endif %}{% if props.caption %}<figcaption>{{ props.caption }}</figcaption>{% endif %}</figure>""",
+    ),
+    BlockType(
+        "button", "Button", icon="button", summary_key="label",
+        fields=[
+            {"key": "label", "label": "Label", "type": "text", "default": "Learn more"},
+            {"key": "url", "label": "Link", "type": "url", "default": "/"},
+            {"key": "style", "label": "Style", "type": "select", "default": "primary",
+             "options": _opts(("primary", "Primary"), ("secondary", "Secondary"), ("outline", "Outline"), ("link", "Text link"))},
+            {"key": "align", "label": "Align", "type": "select", "default": "", "options": [{"value": "", "label": "Inherit"}] + ALIGN},
+            {"key": "new_tab", "label": "Open in new tab", "type": "boolean"},
+        ],
+        template="""<p{{ attrs }} class="g-button-wrap {% if props.align %}g-align-{{ props.align }}{% endif %} {{ props.css_class }}"><a class="g-button g-button-{{ props.style }}" href="{{ props.url }}"{% if props.new_tab %} target="_blank" rel="noopener"{% endif %}>{{ props.label }}</a></p>""",
+    ),
+    BlockType(
+        "hero", "Hero", icon="hero", summary_key="title",
+        description="Large introduction with headline, text, buttons and optional image.",
+        fields=[
+            {"key": "eyebrow", "label": "Eyebrow", "type": "text"},
+            {"key": "title", "label": "Headline", "type": "text", "default": "A clear, confident headline"},
+            {"key": "subtitle", "label": "Supporting text", "type": "textarea",
+             "default": "One or two sentences that explain what this page is about."},
+            {"key": "button_label", "label": "Button label", "type": "text", "default": "Get started"},
+            {"key": "button_url", "label": "Button link", "type": "url", "default": "/"},
+            {"key": "button2_label", "label": "Second button label", "type": "text"},
+            {"key": "button2_url", "label": "Second button link", "type": "url"},
+            {"key": "image", "label": "Image", "type": "media"},
+            {"key": "align", "label": "Align", "type": "select", "default": "left",
+             "options": _opts(("left", "Left"), ("center", "Centre"))},
+            {"key": "background", "label": "Background", "type": "color"},
+            {"key": "text_color", "label": "Text colour", "type": "color"},
+        ],
+        template="""<section{{ attrs }} class="g-hero g-hero-{{ props.align }} {% if props.image %}g-hero-with-image{% endif %} {{ props.css_class }}" style="{% if props.background %}background-color:{{ props.background }};{% endif %}{% if props.text_color %}color:{{ props.text_color }};{% endif %}"><div class="g-container g-hero-inner"><div class="g-hero-copy">{% if props.eyebrow %}<p class="g-eyebrow">{{ props.eyebrow }}</p>{% endif %}<h1>{{ props.title }}</h1>{% if props.subtitle %}<p class="g-lead">{{ props.subtitle }}</p>{% endif %}{% if props.button_label or props.button2_label %}<p class="g-hero-actions">{% if props.button_label %}<a class="g-button g-button-primary" href="{{ props.button_url }}">{{ props.button_label }}</a>{% endif %}{% if props.button2_label %}<a class="g-button g-button-outline" href="{{ props.button2_url }}">{{ props.button2_label }}</a>{% endif %}</p>{% endif %}</div>{% if props.image %}<div class="g-hero-media"><img src="{{ media_url(props.image) }}" alt=""></div>{% endif %}</div></section>""",
+    ),
+    BlockType(
+        "card", "Card", icon="card", summary_key="title",
+        description="Image, title, text and link. Place several inside Columns.",
+        fields=[
+            {"key": "image", "label": "Image", "type": "media"},
+            {"key": "title", "label": "Title", "type": "text", "default": "Card title"},
+            {"key": "text", "label": "Text", "type": "textarea", "default": "A short description."},
+            {"key": "link_label", "label": "Link label", "type": "text"},
+            {"key": "link_url", "label": "Link", "type": "url"},
+        ],
+        template="""<article{{ attrs }} class="g-card {{ props.css_class }}">{% if props.image %}<img class="g-card-image" src="{{ media_url(props.image) }}" alt="" loading="lazy">{% endif %}<div class="g-card-body">{% if props.title %}<h3>{{ props.title }}</h3>{% endif %}{% if props.text %}<p>{{ props.text }}</p>{% endif %}{% if props.link_label %}<p><a class="g-card-link" href="{{ props.link_url }}">{{ props.link_label }} →</a></p>{% endif %}</div></article>""",
+    ),
+    BlockType(
+        "quote", "Quote", icon="quote", summary_key="text",
+        fields=[
+            {"key": "text", "label": "Quote", "type": "textarea", "default": "Something worth repeating."},
+            {"key": "cite", "label": "Attribution", "type": "text"},
+        ],
+        template="""<blockquote{{ attrs }} class="g-quote {{ props.css_class }}"><p>{{ props.text }}</p>{% if props.cite %}<footer>— {{ props.cite }}</footer>{% endif %}</blockquote>""",
+    ),
+    # ---- dynamic ------------------------------------------------------------
+    BlockType(
+        "datalist", "Data list", category="Dynamic", icon="table", summary_key="table",
+        description="Show rows from a data table as a table, cards, or your own template.",
+        prepare=_prepare_datalist,
+        fields=[
+            {"key": "table", "label": "Data table", "type": "table"},
+            {"key": "display", "label": "Display as", "type": "select", "default": "table",
+             "options": _opts(("table", "Table"), ("cards", "Cards"), ("list", "List"), ("custom", "Custom template"))},
+            {"key": "columns", "label": "Columns", "type": "text",
+             "help": "Comma-separated column keys in display order. Blank shows all."},
+            {"key": "per_row", "label": "Cards per row", "type": "select", "default": "3",
+             "options": _opts(("2", "2"), ("3", "3"), ("4", "4"))},
+            {"key": "link_rows", "label": "Link to row pages", "type": "boolean", "default": True,
+             "help": "Applies when a collection page is bound to this table."},
+            {"key": "sort_by", "label": "Sort by column", "type": "text"},
+            {"key": "sort_dir", "label": "Sort direction", "type": "select", "default": "asc",
+             "options": _opts(("asc", "Ascending"), ("desc", "Descending"))},
+            {"key": "filter_column", "label": "Filter column", "type": "text"},
+            {"key": "filter_value", "label": "Filter value", "type": "text"},
+            {"key": "limit", "label": "Limit", "type": "number", "help": "0 or blank shows every row."},
+            {"key": "template", "label": "Row template", "type": "code", "mode": "jinja2", "raw": True,
+             "default": "<p><strong>{{ row.name }}</strong></p>",
+             "help": "Used when display is Custom. Rendered once per row with `row` and `index`."},
+        ],
+        template=_CELL + """{% if missing %}{% if preview %}<div{{ attrs }} class="g-placeholder">Choose a data table</div>{% endif %}
+{% elif props.display == 'custom' %}<div{{ attrs }} class="g-datalist {{ props.css_class }}">{% for item in items %}{{ item }}{% endfor %}</div>
+{% elif props.display == 'cards' %}<div{{ attrs }} class="g-columns g-cols-{{ props.per_row }} g-gap-m g-valign-stretch {{ props.css_class }}">{% for row in rows %}<div class="g-col"><article class="g-card">{% if image_col and row[image_col] %}<img class="g-card-image" src="{{ media_url(row[image_col]) }}" alt="" loading="lazy">{% endif %}<div class="g-card-body">{% if title_col %}<h3>{% if props.link_rows and row._url %}<a href="{{ row._url }}">{{ row[title_col.key] }}</a>{% else %}{{ row[title_col.key] }}{% endif %}</h3>{% endif %}{% for c in detail_cols %}{% if row[c.key] is not none and row[c.key] != '' %}<p><span class="g-label">{{ c.label }}</span> {{ cell(row, c) }}</p>{% endif %}{% endfor %}</div></article></div>{% endfor %}</div>
+{% elif props.display == 'list' %}<ul{{ attrs }} class="g-list {{ props.css_class }}">{% for row in rows %}<li>{% if title_col %}{% if props.link_rows and row._url %}<a href="{{ row._url }}">{{ row[title_col.key] }}</a>{% else %}<strong>{{ row[title_col.key] }}</strong>{% endif %}{% endif %}{% for c in detail_cols %}{% if row[c.key] is not none and row[c.key] != '' %} <span class="g-list-meta">{{ cell(row, c) }}</span>{% endif %}{% endfor %}</li>{% endfor %}</ul>
+{% else %}<div{{ attrs }} class="g-table-wrap {{ props.css_class }}"><table class="g-table"><thead><tr>{% for c in columns %}<th>{{ c.label }}</th>{% endfor %}</tr></thead><tbody>{% for row in rows %}<tr>{% for c in columns %}<td>{% if loop.first and props.link_rows and row._url %}<a href="{{ row._url }}">{{ cell(row, c) }}</a>{% else %}{{ cell(row, c) }}{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>{% endif %}""",
+    ),
+    BlockType(
+        "nav", "Navigation", category="Dynamic", icon="nav",
+        description="Menu built from pages marked “show in navigation”.",
+        fields=[
+            {"key": "style", "label": "Style", "type": "select", "default": "horizontal",
+             "options": _opts(("horizontal", "Horizontal"), ("vertical", "Vertical"))},
+            {"key": "children", "label": "Include child pages", "type": "boolean"},
+        ],
+        template="""<nav{{ attrs }} class="g-nav g-nav-{{ props.style }} {{ props.css_class }}"><ul>{% for item in nav %}<li{% if item.active %} class="is-active"{% endif %}><a href="{{ item.url }}">{{ item.title }}</a>{% if props.children and item.children %}<ul>{% for sub in item.children %}<li{% if sub.active %} class="is-active"{% endif %}><a href="{{ sub.url }}">{{ sub.title }}</a></li>{% endfor %}</ul>{% endif %}</li>{% endfor %}</ul></nav>""",
+    ),
+    BlockType(
+        "partial", "Partial", category="Dynamic", icon="partial", summary_key="name",
+        description="Include a reusable partial from the theme.",
+        fields=[{"key": "name", "label": "Partial", "type": "partial"}],
+        template="""{% if props.name %}{% include props.name %}{% elif preview %}<div class="g-placeholder">Choose a partial</div>{% endif %}""",
+    ),
+    BlockType(
+        "html", "HTML / Jinja", category="Dynamic", icon="code",
+        description="Raw HTML. Jinja expressions such as {{ row.name }} are evaluated.",
+        fields=[{"key": "html", "label": "Code", "type": "code", "mode": "jinja2",
+                 "default": "<div>\n  <!-- your HTML -->\n</div>"}],
+        template="""{{ props.html|safe }}""",
+    ),
+]
+
+BUILTIN_TYPES = {b.type: b for b in BUILTIN}
+
+
+def component_block(component):
+    return BlockType(
+        type=component.block_type, label=component.name, template=component.template,
+        fields=[dict(f) for f in (component.fields or [])], icon="component",
+        category="Components", container=bool(component.is_container),
+        description=component.description, unpack_props=True,
+        summary_key=(component.fields[0]["key"] if component.fields else ""),
+    )
+
+
+def block_registry():
+    """Built-in block types plus every user-defined component."""
+    registry = dict(BUILTIN_TYPES)
+    for component in Component.query.order_by(Component.name).all():
+        block = component_block(component)
+        registry[block.type] = block
+    return registry
+
+
+def walk(blocks):
+    for block in blocks or []:
+        yield block
+        yield from walk(block.get("children"))

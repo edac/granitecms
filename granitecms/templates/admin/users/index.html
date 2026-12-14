@@ -1,0 +1,59 @@
+{% extends "admin/base.html" %}
+{% from "admin/_macros.html" import icon, csrf, post_button %}
+{% block title %}Users{% endblock %}
+{% block crumbs %}<span class="current">Users</span>{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Users</h1><p>Administrators manage users and settings. Editors can change all content and run exports. Viewers can only look.</p></div>
+  <div class="actions"><button class="btn btn-primary" onclick="document.getElementById('new-user').showModal()">{{ icon('plus') }}New user</button></div>
+</div>
+<div class="card table-card">
+  <table class="table">
+    <thead><tr><th>User</th><th>Role</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead>
+    <tbody>
+    {% for user in users %}
+      <tr>
+        <td><div class="row"><span class="avatar" style="cursor:default">{{ user.initials }}</span><div><strong>{{ user.username }}</strong>{% if user.id == current_user.id %} <span class="faint">(you)</span>{% endif %}<div class="muted small">{{ user.email or '—' }}</div></div></div></td>
+        <td><span class="badge plain {{ 'badge-accent' if user.role == 'admin' }}">{{ user.role|title }}</span></td>
+        <td>{% if user.active %}<span class="badge badge-success">Active</span>{% else %}<span class="badge">Disabled</span>{% endif %}</td>
+        <td class="muted small">{{ user.last_login_at|ago or 'Never' }}</td>
+        <td class="actions">
+          <button class="btn btn-sm" onclick="document.getElementById('edit-user-{{ user.id }}').showModal()">Edit</button>
+          {% if user.id != current_user.id %}{{ post_button(url_for('users.delete', user_id=user.id), '', 'trash', 'btn btn-sm btn-icon btn-ghost btn-danger', confirm='Delete the user “' ~ user.username ~ '”? Their pages and uploads are kept.', title='Delete user') }}{% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% for user in users %}
+<dialog class="modal" id="edit-user-{{ user.id }}">
+  <form method="post" action="{{ url_for('users.update', user_id=user.id) }}" style="display:contents">
+    {{ csrf() }}
+    <div class="modal-head"><h2>Edit {{ user.username }}</h2></div>
+    <div class="modal-body stack">
+      <div class="field"><label>Email</label><input class="input" name="email" type="email" value="{{ user.email }}"></div>
+      <div class="field"><label>Role</label><select class="select" name="role">{% for role in roles %}<option value="{{ role }}" {{ 'selected' if user.role == role }}>{{ role|title }}</option>{% endfor %}</select></div>
+      <div class="field"><label>New password</label><input class="input" name="password" type="password" minlength="8" autocomplete="new-password"><p class="help">Leave blank to keep the current password.</p></div>
+      <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if user.active }}> Account is active (can sign in)</label>
+    </div>
+    <div class="modal-foot"><button class="btn" type="button" onclick="this.closest('dialog').close()">Cancel</button><button class="btn btn-primary">Save</button></div>
+  </form>
+</dialog>
+{% endfor %}
+
+<dialog class="modal" id="new-user">
+  <form method="post" action="{{ url_for('users.create') }}" style="display:contents">
+    {{ csrf() }}
+    <div class="modal-head"><h2>New user</h2></div>
+    <div class="modal-body stack">
+      <div class="field"><label>Username</label><input class="input" name="username" required maxlength="80" autocomplete="off"></div>
+      <div class="field"><label>Email</label><input class="input" name="email" type="email"></div>
+      <div class="field"><label>Role</label><select class="select" name="role">{% for role in roles %}<option value="{{ role }}" {{ 'selected' if role == 'editor' }}>{{ role|title }}</option>{% endfor %}</select></div>
+      <div class="field"><label>Password</label><input class="input" name="password" type="password" required minlength="8" autocomplete="new-password"><p class="help">At least 8 characters.</p></div>
+    </div>
+    <div class="modal-foot"><button class="btn" type="button" onclick="this.closest('dialog').close()">Cancel</button><button class="btn btn-primary">Create user</button></div>
+  </form>
+</dialog>
+{% endblock %}

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in · GraniteCMS</title>
+  <script>document.documentElement.dataset.theme = localStorage.getItem('granite.theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');</script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='admin/css/admin.css') }}">
+</head>
+<body>
+<div class="login-wrap">
+  <form class="card login-card stack" method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div>
+      <div class="brand-mark">G</div>
+      <h1>Sign in to GraniteCMS</h1>
+      <p class="muted" style="margin:4px 0 0">Use the account your administrator gave you.</p>
+    </div>
+    {% if error %}<div class="notice notice-danger" role="alert">{{ error }}</div>{% endif %}
+    <div class="field"><label for="username">Username</label><input class="input" id="username" name="username" autocomplete="username" required autofocus value="{{ request.form.get('username', '') }}"></div>
+    <div class="field"><label for="password">Password</label><input class="input" id="password" name="password" type="password" autocomplete="current-password" required></div>
+    <label class="check"><input type="checkbox" name="remember" value="1"> Keep me signed in on this device</label>
+    <button class="btn btn-primary" style="height:38px">Sign in</button>
+  </form>
+</div>
+</body>
+</html>

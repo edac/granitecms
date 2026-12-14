@@ -1,0 +1,12 @@
+{% extends "admin/base.html" %}
+{% from "admin/_macros.html" import icon %}
+{% block title %}{{ title }}{% endblock %}
+{% block crumbs %}<span class="current">{{ title }}</span>{% endblock %}
+{% block content %}
+<div class="card"><div class="empty">
+  {{ icon('alert') }}
+  <h3>{{ title }} ({{ code }})</h3>
+  <p>{{ message }}</p>
+  <a class="btn" href="{{ url_for('dashboard.index') }}">Back to the dashboard</a>
+</div></div>
+{% endblock %}

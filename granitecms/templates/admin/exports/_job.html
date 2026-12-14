@@ -1,0 +1,22 @@
+{% from "admin/_macros.html" import icon, status_badge %}
+<div id="job-{{ job.id }}" class="card" style="margin-bottom:16px"
+     {% if live and not job.is_finished %}hx-get="{{ url_for('exports.status', job_id=job.id) }}" hx-trigger="load delay:900ms" hx-swap="outerHTML"{% endif %}>
+  <div class="card-head">
+    <h2>Export #{{ job.id }}</h2>{{ status_badge(job.status) }}
+    {% if not job.is_finished %}<span class="spinner faint"></span>{% endif %}
+    <span class="spacer"></span>
+    <span class="muted small">{{ job.started_at|dt }} UTC{% if job.user %} · {{ job.user.username }}{% endif %}{% if job.duration is not none %} · {{ '%.1f'|format(job.duration) }}s{% endif %}</span>
+  </div>
+  <div class="card-body stack">
+    {% if job.status == 'done' %}
+    <div class="row row-wrap">
+      <span><strong>{{ job.page_count }}</strong> pages</span><span class="faint">·</span>
+      <span><strong>{{ job.file_count }}</strong> files</span><span class="faint">·</span>
+      <span>{% if job.warning_count %}<strong style="color:var(--warning)">{{ job.warning_count }}</strong> warning{{ '' if job.warning_count == 1 else 's' }}{% else %}No warnings{% endif %}</span>
+    </div>
+    <div class="small muted">{{ icon('folder') }} Written to <code>{{ job.output_dir }}</code></div>
+    {% endif %}
+    <pre class="log" aria-label="Export log">{% for line in job.log.splitlines() %}<span class="{{ 'warn' if line.startswith('WARN') else ('error' if line.startswith('ERROR') else '') }}">{{ line }}</span>
+{% else %}Waiting to start…{% endfor %}</pre>
+  </div>
+</div>

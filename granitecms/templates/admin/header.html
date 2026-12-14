@@ -1,0 +1,108 @@
+{% extends "admin/base.html" %}
+{% from "admin/_macros.html" import icon %}
+{% block title %}Header{% endblock %}
+{% block crumbs %}<span class="current">Header</span>{% endblock %}
+{% block content %}
+<div x-data="headerEditor">
+  <div class="page-head">
+    <div><h1>Header</h1><p>The logo and site name shown in the navigation bar at the top of every page. Changes appear on the exported site after the next export.</p></div>
+    <div class="actions">
+      <span class="muted small" x-show="dirty" x-cloak style="align-self:center">Unsaved changes</span>
+      {% if current_user.can_edit %}<button class="btn btn-primary" @click="save()" :disabled="saving || !dirty" x-text="saving ? 'Saving…' : 'Save header'"></button>{% endif %}
+    </div>
+  </div>
+
+  <div class="notice notice-warning" style="margin-bottom:16px" x-show="!connected" x-cloak>{{ icon('alert') }}<div>
+    <strong>The “{{ theme.name if theme else '' }}” theme has a custom header that does not show this logo.</strong>
+    Its header was edited as code, so what you choose here will not appear.
+    {% if current_user.can_edit %}You can replace it with the standard header, which shows the logo, site name and page links; the custom version stays in its history.
+    <div class="row" style="margin-top:8px">
+      <button class="btn btn-sm" @click="connect()">Use the standard header</button>
+      {% if partial %}<a class="btn btn-sm btn-ghost" href="{{ url_for('themes.asset_edit', kind='partial', asset_id=partial.id) }}">Open the custom header</a>{% endif %}
+    </div>{% endif %}
+  </div></div>
+
+  <div class="footer-editor">
+    <div class="stack">
+      <div class="card">
+        <div class="card-head"><h2>Logo</h2></div>
+        <div class="card-body stack">
+          <div class="footer-item">
+            <button class="footer-thumb" :class="{ 'is-missing': missing }" @click="choose()" :disabled="!canEdit" title="Choose an image">
+              <img :src="Granite.mediaUrl(logo)" alt="" x-show="logo && !missing">
+              <span x-show="missing" class="small">File missing</span>
+              <span x-show="!logo" class="small">No logo</span>
+            </button>
+            <div class="stack" style="flex:1;min-width:0;gap:10px">
+              <div class="row row-wrap" x-show="canEdit">
+                <button class="btn btn-sm" @click="choose()" x-text="logo ? 'Change logo' : 'Choose logo'"></button>
+                <button class="btn btn-sm btn-ghost" x-show="logo" @click="logo = ''; missing = false; showTitle = true; dirty = true">Remove logo</button>
+              </div>
+              <p class="help" x-show="!logo">Pick an image from the Media library. It is shown at the left of the navigation bar and links to the home page.</p>
+              <div class="footer-layout" x-show="logo" style="grid-template-columns:minmax(0,180px) minmax(0,1fr)">
+                <div class="field"><label for="header_logo_height">Logo height (pixels)</label>
+                  <input class="input" id="header_logo_height" type="number" min="16" max="200" x-model.number="logoHeight" @input="dirty = true" :disabled="!canEdit"></div>
+                <label style="display:flex;gap:8px;align-items:center;cursor:pointer;height:34px"><input type="checkbox" x-model="showTitle" @change="dirty = true" :disabled="!canEdit"> Show the site name next to the logo</label>
+              </div>
+            </div>
+          </div>
+          <p class="help">The site name is “{{ site_name }}”{% if current_user.is_admin %}; change it under <a href="{{ url_for('settings.index') }}">Settings</a>{% endif %}. With the name hidden, the logo is announced to screen readers by the site name. The links on the right are your pages: use “Show in navigation” in each page's settings.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="card footer-preview">
+      <div class="card-head"><h2>Preview</h2><span class="spacer"></span><span class="muted small">Shows the saved header</span></div>
+      <div class="footer-preview-stage" x-ref="stage"><iframe x-ref="preview" title="Header preview" src="{{ preview_base() }}/" sandbox="{{ preview_sandbox }}"></iframe></div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.addEventListener('alpine:init', () => {
+  const G = Granite;
+  Alpine.data('headerEditor', () => ({
+    logo: '', logoHeight: 36, showTitle: true, missing: false, dirty: false, saving: false,
+    connected: {{ connected|tojson }}, canEdit: {{ current_user.can_edit|tojson }},
+    init() {
+      this.load({{ data|tojson }});
+      G.fitFrame(this.$refs.stage, this.$refs.preview, (w) => Math.max(1100, w));
+      window.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); this.save(); }
+      });
+      window.addEventListener('beforeunload', (e) => { if (this.dirty) { e.preventDefault(); e.returnValue = ''; } });
+    },
+    load(data) { this.logo = data.logo; this.logoHeight = data.logo_height; this.showTitle = data.show_title; this.missing = data.missing; },
+    async choose() {
+      const item = await G.pickMedia({ images: true });
+      if (!item) return;
+      this.logo = item.filename; this.missing = false; this.dirty = true;
+    },
+    async save() {
+      if (this.saving || !this.canEdit || !this.dirty) return;
+      this.saving = true;
+      try {
+        const result = await G.api('{{ url_for("header.save") }}', { body: { logo: this.logo, logo_height: this.logoHeight, show_title: this.showTitle } });
+        this.load(result.data);
+        this.connected = result.connected;
+        this.dirty = false;
+        G.toast('Header saved. It reaches the exported site on the next export.', 'success', 3500);
+        G.preview.reload(this.$refs.preview);
+      } catch (error) { G.toast(error.message, 'error'); }
+      this.saving = false;
+    },
+    async connect() {
+      if (!(await G.confirm('The theme\'s custom header is replaced by the standard header, which shows the logo, site name and page links. You can restore the custom version from the header partial\'s history.',
+        { title: 'Use the standard header?', confirmLabel: 'Replace header', danger: false }))) return;
+      try {
+        await G.api('{{ url_for("header.connect") }}', { body: {} });
+        this.connected = true;
+        G.toast('The theme now uses the standard header.', 'success');
+        G.preview.reload(this.$refs.preview);
+      } catch (error) { G.toast(error.message, 'error'); }
+    },
+  }));
+});
+</script>
+{% endblock %}

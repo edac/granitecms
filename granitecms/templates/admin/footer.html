@@ -1,0 +1,180 @@
+{% extends "admin/base.html" %}
+{% from "admin/_macros.html" import icon %}
+{% block title %}Footer{% endblock %}
+{% block crumbs %}<span class="current">Footer</span>{% endblock %}
+{% block content %}
+<div x-data="footerEditor">
+  <div class="page-head">
+    <div><h1>Footer</h1><p>Logos, links and text shown at the bottom of every page. Changes appear on the exported site after the next export.</p></div>
+    <div class="actions">
+      <span class="muted small" x-show="dirty" x-cloak style="align-self:center">Unsaved changes</span>
+      {% if current_user.can_edit %}<button class="btn btn-primary" @click="save()" :disabled="saving || !dirty" x-text="saving ? 'Saving…' : 'Save footer'"></button>{% endif %}
+    </div>
+  </div>
+
+  <div class="notice notice-warning" style="margin-bottom:16px" x-show="!connected" x-cloak>{{ icon('alert') }}<div>
+    <strong>The “{{ theme.name if theme else '' }}” theme has a custom footer that does not show this content.</strong>
+    Its footer was edited as code, so what you enter here will not appear.
+    {% if current_user.can_edit %}You can replace it with the standard footer, which shows the logos, links and text below; the custom version stays in its history.
+    <div class="row" style="margin-top:8px">
+      <button class="btn btn-sm" @click="connect()">Use the standard footer</button>
+      {% if partial %}<a class="btn btn-sm btn-ghost" href="{{ url_for('themes.asset_edit', kind='partial', asset_id=partial.id) }}">Open the custom footer</a>{% endif %}
+    </div>{% endif %}
+  </div></div>
+
+  <div class="footer-editor">
+    <div class="stack">
+      <div class="card">
+        <div class="card-head"><h2>Logos</h2><span class="spacer"></span>
+          {% if current_user.can_edit %}<button class="btn btn-sm" @click="addLogo()">{{ icon('plus') }}Add logo</button>{% endif %}</div>
+        <div class="card-body stack">
+          <p class="help" x-show="!logos.length">No logos yet. Add the logos of participating organisations; they are shown in a row above the footer text.</p>
+          <template x-for="(logo, index) in logos" :key="logo.key">
+            <div class="footer-item">
+              <button class="footer-thumb" :class="{ 'is-missing': logo.missing }" @click="changeImage(logo)" :disabled="!canEdit" title="Choose a different image">
+                <img :src="Granite.mediaUrl(logo.image)" alt="" x-show="!logo.missing">
+                <span x-show="logo.missing" class="small">File missing</span>
+              </button>
+              <div class="footer-fields">
+                <div class="field"><label :for="'alt' + logo.key">Organisation name</label>
+                  <input class="input" :id="'alt' + logo.key" x-model="logo.alt" @input="dirty = true" :disabled="!canEdit" placeholder="Read aloud by screen readers"></div>
+                <div class="field"><label :for="'url' + logo.key">Link <span class="muted">(optional)</span></label>
+                  <input class="input" :id="'url' + logo.key" x-model="logo.url" @input="dirty = true" :disabled="!canEdit" placeholder="https://www.example.org"></div>
+              </div>
+              <div class="footer-item-actions" x-show="canEdit">
+                <button class="btn btn-sm btn-icon btn-ghost" @click="move(logos, index, -1)" :disabled="index === 0" aria-label="Move earlier">{{ icon('arrow-up') }}</button>
+                <button class="btn btn-sm btn-icon btn-ghost" @click="move(logos, index, 1)" :disabled="index === logos.length - 1" aria-label="Move later">{{ icon('arrow-down') }}</button>
+                <button class="btn btn-sm btn-icon btn-ghost" @click="remove(logos, index)" aria-label="Remove logo">{{ icon('trash') }}</button>
+              </div>
+            </div>
+          </template>
+          <div class="footer-layout" x-show="logos.length">
+            <div class="field"><label for="logo_align">Alignment</label>
+              <select class="select" id="logo_align" x-model="logoAlign" @change="dirty = true" :disabled="!canEdit">
+                {% for key, (label, css) in alignments.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+              </select></div>
+            <div class="field"><label for="logo_gap">Space between logos (pixels)</label>
+              <input class="input" id="logo_gap" type="number" min="0" max="200" x-model.number="logoGap" @input="dirty = true" :disabled="!canEdit"></div>
+            <div class="field"><label for="logo_height">Logo height (pixels)</label>
+              <input class="input" id="logo_height" type="number" min="16" max="200" x-model.number="logoHeight" @input="dirty = true" :disabled="!canEdit"></div>
+            <p class="help" style="grid-column:1 / -1">Every logo is shown at the same height; widths follow each logo's shape. “Spread” puts the first logo at the left edge and the last at the right, with the others evenly between.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Links</h2><span class="spacer"></span>
+          {% if current_user.can_edit %}<button class="btn btn-sm" @click="addLink()">{{ icon('plus') }}Add link</button>{% endif %}</div>
+        <div class="card-body stack">
+          <p class="help" x-show="!links.length">No links yet. Use these for things like Contact, Accessibility or Privacy.</p>
+          <template x-for="(link, index) in links" :key="link.key">
+            <div class="footer-item">
+              <div class="footer-fields">
+                <div class="field"><label :for="'label' + link.key">Label</label>
+                  <input class="input" :id="'label' + link.key" x-model="link.label" @input="dirty = true" :disabled="!canEdit" placeholder="Contact"></div>
+                <div class="field"><label :for="'href' + link.key">Address</label>
+                  <input class="input" :id="'href' + link.key" x-model="link.url" @input="dirty = true" :disabled="!canEdit" placeholder="/about/ or https://… or mailto:…"></div>
+              </div>
+              <div class="footer-item-actions" x-show="canEdit">
+                <button class="btn btn-sm btn-icon btn-ghost" @click="move(links, index, -1)" :disabled="index === 0" aria-label="Move earlier">{{ icon('arrow-up') }}</button>
+                <button class="btn btn-sm btn-icon btn-ghost" @click="move(links, index, 1)" :disabled="index === links.length - 1" aria-label="Move later">{{ icon('arrow-down') }}</button>
+                <button class="btn btn-sm btn-icon btn-ghost" @click="remove(links, index)" aria-label="Remove link">{{ icon('trash') }}</button>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Text</h2></div>
+        <div class="card-body">
+          <div class="field"><label for="footer_text">Footer text</label>
+            <textarea class="textarea" id="footer_text" rows="3" x-model="text" @input="dirty = true" :disabled="!canEdit" placeholder="© {year} {{ site_name }}"></textarea>
+            <p class="help">One paragraph per line. <code>{year}</code> becomes the current year. Leave blank to show “© year, site name and tagline”.</p></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card footer-preview">
+      <div class="card-head"><h2>Preview</h2><span class="spacer"></span><span class="muted small">Shows the saved footer</span></div>
+      <div class="footer-preview-stage" x-ref="stage"><iframe x-ref="preview" title="Footer preview" src="{{ preview_base() }}/" sandbox="{{ preview_sandbox }}" @load="showFooter()"></iframe></div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.addEventListener('alpine:init', () => {
+  const G = Granite;
+  let nextKey = 1;
+  const keyed = (items) => items.map((item) => ({ ...item, key: nextKey++ }));
+  Alpine.data('footerEditor', () => ({
+    logos: [], links: [], text: '', logoHeight: 48, logoGap: 32, logoAlign: 'left', dirty: false, saving: false,
+    connected: {{ connected|tojson }}, canEdit: {{ current_user.can_edit|tojson }},
+    init() {
+      this.load({{ data|tojson }});
+      G.fitFrame(this.$refs.stage, this.$refs.preview, (w) => Math.max(1100, w));
+      window.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); this.save(); }
+      });
+      window.addEventListener('beforeunload', (e) => { if (this.dirty) { e.preventDefault(); e.returnValue = ''; } });
+    },
+    load(data) {
+      this.logos = keyed(data.logos); this.links = keyed(data.links);
+      this.text = data.text; this.logoHeight = data.logo_height; this.logoGap = data.logo_gap; this.logoAlign = data.logo_align;
+    },
+    showFooter() {
+      // Bring the footer into view, again once late-loading images have settled the layout.
+      const scroll = () => G.preview.post(this.$refs.preview, { type: 'granite:scroll', y: 'bottom' });
+      scroll(); setTimeout(scroll, 300); setTimeout(scroll, 1200);
+    },
+    async addLogo() {
+      const item = await G.pickMedia({ images: true });
+      if (!item) return;
+      this.logos.push({ key: nextKey++, image: item.filename, alt: item.alt || '', url: '', missing: false });
+      this.dirty = true;
+    },
+    async changeImage(logo) {
+      const item = await G.pickMedia({ images: true });
+      if (!item) return;
+      logo.image = item.filename; logo.missing = false;
+      if (!logo.alt) logo.alt = item.alt || '';
+      this.dirty = true;
+    },
+    addLink() { this.links.push({ key: nextKey++, label: '', url: '' }); this.dirty = true; },
+    move(list, index, step) {
+      const [item] = list.splice(index, 1);
+      list.splice(index + step, 0, item);
+      this.dirty = true;
+    },
+    remove(list, index) { list.splice(index, 1); this.dirty = true; },
+    async save() {
+      if (this.saving || !this.canEdit || !this.dirty) return;
+      this.saving = true;
+      try {
+        const result = await G.api('{{ url_for("footer.save") }}', { body: {
+          logos: this.logos.map(({ image, alt, url }) => ({ image, alt, url })),
+          links: this.links.map(({ label, url }) => ({ label, url })),
+          text: this.text, logo_height: this.logoHeight, logo_gap: this.logoGap, logo_align: this.logoAlign } });
+        this.load(result.data);
+        this.connected = result.connected;
+        this.dirty = false;
+        G.toast('Footer saved. It reaches the exported site on the next export.', 'success', 3500);
+        G.preview.reload(this.$refs.preview);
+      } catch (error) { G.toast(error.message, 'error'); }
+      this.saving = false;
+    },
+    async connect() {
+      if (!(await G.confirm('The theme\'s custom footer is replaced by the standard footer, which shows the logos, links and text from this screen. You can restore the custom version from the footer partial\'s history.',
+        { title: 'Use the standard footer?', confirmLabel: 'Replace footer', danger: false }))) return;
+      try {
+        await G.api('{{ url_for("footer.connect") }}', { body: {} });
+        this.connected = true;
+        G.toast('The theme now uses the standard footer.', 'success');
+        G.preview.reload(this.$refs.preview);
+      } catch (error) { G.toast(error.message, 'error'); }
+    },
+  }));
+});
+</script>
+{% endblock %}

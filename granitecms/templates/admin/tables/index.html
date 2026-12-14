@@ -1,0 +1,50 @@
+{% extends "admin/base.html" %}
+{% from "admin/_macros.html" import icon, csrf, post_button %}
+{% block title %}Data tables{% endblock %}
+{% block crumbs %}<span class="current">Data tables</span>{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Data tables</h1><p>Small tables that work like a database for the site. Show them on pages with the Data list block, loop over them in code, or generate a page for every row.</p></div>
+  {% if current_user.can_edit %}
+  <div class="actions">
+    <form method="post" action="{{ url_for('tables.import_upload') }}" enctype="multipart/form-data" class="inline-form">{{ csrf() }}
+      <label class="btn" style="cursor:pointer" title="Create a table from a CSV or JSON file">{{ icon('upload') }}Import file<input type="file" name="file" accept=".csv,.tsv,.txt,.json" hidden onchange="this.form.submit()"></label></form>
+    <button class="btn btn-primary" onclick="document.getElementById('new-table').showModal()">{{ icon('plus') }}New table</button>
+  </div>
+  {% endif %}
+</div>
+<div class="card table-card">
+  {% if tables %}
+  <table class="table">
+    <thead><tr><th>Table</th><th>Template key</th><th>Rows</th><th>Columns</th><th>Generates pages</th><th>Updated</th><th></th></tr></thead>
+    <tbody>
+    {% for table in tables %}
+      <tr>
+        <td><a class="title-link" href="{{ url_for('tables.view', table_id=table.id) }}">{{ table.name }}</a><div class="muted small">{{ table.description or '—' }}</div></td>
+        <td><code>{% if '-' in table.slug %}tables['{{ table.slug }}']{% else %}tables.{{ table.slug }}{% endif %}</code></td>
+        <td class="muted">{{ table.rows|length }}</td>
+        <td class="muted">{{ table.columns|length }}</td>
+        <td>{% for page in bound.get(table.id, []) %}<a class="small" href="{{ url_for('pages.edit', page_id=page.id) }}">{{ page.path|replace('{row}', '…') }}</a>{% if not loop.last %}, {% endif %}{% else %}<span class="faint">—</span>{% endfor %}</td>
+        <td class="muted small">{{ table.updated_at|ago }}</td>
+        <td class="actions">
+          <a class="btn btn-sm" href="{{ url_for('tables.view', table_id=table.id) }}">Open</a>
+          {% if current_user.can_edit %}{{ post_button(url_for('tables.delete', table_id=table.id), '', 'trash', 'btn btn-sm btn-icon btn-ghost btn-danger', confirm='Delete the table “' ~ table.name ~ '” and its ' ~ table.rows|length ~ ' row(s)? Pages that list or are generated from it will stop showing this data. This cannot be undone.', title='Delete table') }}{% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty">{{ icon('table') }}<h3>No data tables yet</h3><p>Create a table, or import a CSV or JSON file to start with your existing data.</p></div>
+  {% endif %}
+</div>
+<dialog class="modal" id="new-table">
+  <form method="post" action="{{ url_for('tables.create') }}" style="display:contents">
+    {{ csrf() }}
+    <div class="modal-head"><h2>New data table</h2></div>
+    <div class="modal-body"><div class="field"><label for="ntb-name">Name</label><input class="input" id="ntb-name" name="name" required placeholder="e.g. Products" autocomplete="off"><p class="help">You add columns and rows on the next screen.</p></div></div>
+    <div class="modal-foot"><button class="btn" type="button" onclick="this.closest('dialog').close()">Cancel</button><button class="btn btn-primary">Create table</button></div>
+  </form>
+</dialog>
+{% endblock %}
+{% block scripts %}<script>if (location.hash === '#new') document.getElementById('new-table').showModal();</script>{% endblock %}

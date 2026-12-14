@@ -1,0 +1,33 @@
+# Reverse proxy for the GraniteCMS admin (internal users only).
+server {
+    listen 443 ssl;
+    server_name cms.internal.example.com;
+
+    ssl_certificate     /etc/ssl/certs/cms.internal.example.com.pem;
+    ssl_certificate_key /etc/ssl/private/cms.internal.example.com.key;
+
+    client_max_body_size 64m;   # matches MAX_CONTENT_LENGTH for media uploads
+
+    # Restrict to your internal network.
+    # allow 10.0.0.0/8;
+    # deny all;
+
+    location / {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 120s;
+    }
+}
+
+# Optional: serve the static export from the same machine (set this to the export folder).
+# server {
+#     listen 80;
+#     server_name www.example.com;
+#     root /opt/granitecms/instance/exports;
+#     index index.html;
+#     error_page 404 /404.html;
+#     location / { try_files $uri $uri/ =404; }
+# }

@@ -1,0 +1,61 @@
+import pytest
+
+from granitecms.models import DataTable
+from granitecms.services import tables_io as io
+
+
+def col(kind, **extra):
+    return {"key": "c", "label": "C", "type": kind, "required": False, "options": [], **extra}
+
+
+def test_coerce_types():
+    assert io.coerce(col("number"), "1,200") == 1200
+    assert io.coerce(col("number"), "3.5") == 3.5
+    assert io.coerce(col("boolean"), "Yes") is True
+    assert io.coerce(col("boolean"), "") is False
+    assert io.coerce(col("date"), "2024-02-29") == "2024-02-29"
+    assert io.coerce(col("text"), "  hi ") == "hi"
+    assert io.coerce(col("text"), "") is None
+    assert io.coerce(col("select", options=["a", "b"]), "a") == "a"
+
+
+@pytest.mark.parametrize("kind,value,extra", [
+    ("number", "abc", {}), ("boolean", "maybe", {}), ("date", "2024-02-30", {}),
+    ("email", "nope", {}), ("select", "z", {"options": ["a"]}), ("text", "", {"required": True}),
+])
+def test_coerce_rejects(kind, value, extra):
+    with pytest.raises(ValueError):
+        io.coerce(col(kind, **extra), value)
+
+
+def test_parse_csv_and_infer():
+    headers, records = io.parse_upload("x.csv", "Name;Age;Start;Site\nAnn;31;2020-01-02;https://a.b\nBo;7;2021-05-06;https://c.d\n".encode())
+    assert headers == ["Name", "Age", "Start", "Site"] and len(records) == 2
+    columns = io.infer_columns(headers, records)
+    assert [c["type"] for c in columns] == ["text", "number", "date", "url"]
+    assert [c["key"] for c in columns] == ["name", "age", "start", "site"]
+
+
+def test_parse_json_variants_and_errors():
+    headers, records = io.parse_upload("x.json", b'[{"a": 1, "b": true}, {"a": 2, "c": "x"}]')
+    assert headers == ["a", "b", "c"] and records[1]["b"] is None
+    _, records = io.parse_upload("x.json", b'{"rows": [{"a": 1}]}')
+    assert records == [{"a": 1}]
+    with pytest.raises(io.ImportError_):
+        io.parse_upload("x.json", b"[1, 2]")
+    with pytest.raises(io.ImportError_):
+        io.parse_upload("x.csv", b"")
+
+
+def test_normalise_columns_makes_unique_safe_keys():
+    columns = io.normalise_columns([{"label": "First Name"}, {"label": "First name"}, {"label": "2nd"}])
+    assert [c["key"] for c in columns] == ["first_name", "first_name_2", "f_2nd"]
+
+
+def test_export_round_trip(app):
+    table = DataTable.query.filter_by(slug="team").one()
+    headers, records = io.parse_upload("team.csv", io.export_csv(table).encode())
+    assert headers == table.column_keys
+    assert [r["name"] for r in records] == ["Avery Stone", "Jordan Reyes", "Sam Okafor"]
+    headers, records = io.parse_upload("team.json", io.export_json(table).encode())
+    assert records[0]["email"] == "avery@example.com"

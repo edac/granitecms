@@ -1,0 +1,6 @@
+{% macro icon(name, cls='') %}<svg class="icon {{ cls }}" aria-hidden="true"><use href="#i-{{ name }}"></use></svg>{% endmacro %}
+{% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}
+{% macro status_badge(status) %}<span class="badge badge-{{ status }}">{{ {'draft': 'Draft', 'published': 'Published', 'changed': 'Unpublished changes', 'done': 'Done', 'failed': 'Failed', 'running': 'Running', 'queued': 'Queued'}.get(status, status) }}</span>{% endmacro %}
+{% macro post_button(url, label, icon_name='', cls='btn', confirm='', confirm_label='Delete', title='') -%}
+<form method="post" action="{{ url }}" class="inline-form"{% if confirm %} data-confirm="{{ confirm }}" data-confirm-label="{{ confirm_label }}"{% endif %}>{{ csrf() }}<button class="{{ cls }}"{% if title %} title="{{ title }}" aria-label="{{ title }}"{% endif %}>{% if icon_name %}{{ icon(icon_name) }}{% endif %}{{ label }}</button></form>
+{%- endmacro %}

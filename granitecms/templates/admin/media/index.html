@@ -1,0 +1,107 @@
+{% extends "admin/base.html" %}
+{% from "admin/_macros.html" import icon, csrf %}
+{% block title %}Media{% endblock %}
+{% block crumbs %}<span class="current">Media</span>{% endblock %}
+{% block content %}
+<div x-data="mediaLibrary">
+  <div class="page-head">
+    <div><h1>Media</h1><p>Images and files used on pages. Everything here is copied into the static export.</p></div>
+    <div class="actions">
+      <input class="input" style="width:220px" placeholder="Search files…" x-model="query" @input="search()" aria-label="Search files">
+      {% if current_user.can_edit %}<label class="btn btn-primary" style="cursor:pointer">{{ icon('upload') }}<span x-text="uploading ? 'Uploading…' : 'Upload files'"></span><input type="file" multiple hidden @change="upload($event.target.files); $event.target.value = ''"></label>{% endif %}
+    </div>
+  </div>
+  <div class="media-layout">
+    <div>
+      {% if current_user.can_edit %}
+      <div class="dropzone" :class="{ 'is-over': over }" @dragover.prevent="over = true" @dragleave="over = false" @drop.prevent="over = false; upload($event.dataTransfer.files)" style="margin-bottom:16px">
+        {{ icon('upload') }} Drop files here to upload. Images, PDFs, documents, fonts, audio and video are accepted, up to 64 MB each.
+      </div>
+      {% endif %}
+      <div class="media-grid">
+        <template x-for="item in items" :key="item.id">
+          <button class="media-item" :class="{ 'is-selected': current && current.id === item.id }" @click="select(item)" :title="item.name">
+            <div class="preview" :style="item.is_image ? `background-image:url('${item.url}')` : ''"><span x-show="!item.is_image" x-text="item.filename.split('.').pop()"></span></div>
+            <div class="name" x-text="item.name"></div>
+          </button>
+        </template>
+      </div>
+      <div class="card" x-show="loaded && !items.length" x-cloak><div class="empty">{{ icon('image') }}<h3 x-text="query ? 'No files match that search' : 'No files yet'"></h3><p x-show="!query">Upload images and documents to use them on pages and in data tables.</p></div></div>
+    </div>
+    <aside class="card" style="position:sticky;top:0">
+      <template x-if="current">
+        <div>
+          <div class="media-item" style="border:0;border-radius:var(--radius) var(--radius) 0 0;cursor:default;display:block"><div class="preview" :style="current.is_image ? `background-image:url('${current.url}')` : ''"><span x-show="!current.is_image" x-text="current.filename.split('.').pop()"></span></div></div>
+          <div class="card-body stack">
+            <div><strong style="word-break:break-all" x-text="current.name"></strong><div class="muted small" x-text="current.mime + ' · ' + Granite.fileSize(current.size)"></div></div>
+            <div class="field"><label>File name to use in pages</label>
+              <div class="row"><input class="input input-sm mono" :value="current.filename" readonly @focus="$el.select()"><button class="btn btn-sm" @click="copy(current.filename)">Copy</button></div></div>
+            <div class="field"><label>Alt text</label><textarea class="textarea" rows="2" x-model="current.alt" @change="saveAlt()" :disabled="!canEdit" placeholder="Describe the image for people who cannot see it"></textarea></div>
+            <div class="row">
+              <a class="btn btn-sm" :href="current.url" target="_blank" rel="noopener">{{ icon('external') }}Open</a>
+              <span class="spacer"></span>
+              <button class="btn btn-sm btn-danger" x-show="canEdit" @click="remove()">{{ icon('trash') }}Delete</button>
+            </div>
+          </div>
+        </div>
+      </template>
+      <template x-if="!current"><div class="empty" style="padding:40px 16px"><p style="margin:0">Select a file to see its details.</p></div></template>
+    </aside>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.addEventListener('alpine:init', () => {
+  const G = Granite;
+  Alpine.data('mediaLibrary', () => ({
+    items: [], current: null, query: {{ request.args.get('q', '')|tojson }}, loaded: false, uploading: false, over: false,
+    canEdit: {{ current_user.can_edit|tojson }},
+    init() { this.search = G.debounce(() => this.load(), 200); this.load(); },
+    async load() {
+      try {
+        const res = await fetch('{{ url_for("media.list_json") }}?q=' + encodeURIComponent(this.query), { headers: { Accept: 'application/json' } });
+        this.items = (await res.json()).items;
+        if (this.current) this.current = this.items.find((i) => i.id === this.current.id) || null;
+      } catch (error) { G.toast('Could not load the media library.', 'error'); }
+      this.loaded = true;
+    },
+    select(item) { this.current = item; },
+    async upload(files) {
+      if (!this.canEdit || !files || !files.length) return;
+      const form = new FormData();
+      [...files].forEach((f) => form.append('files', f));
+      this.uploading = true;
+      try {
+        const data = await G.api('{{ url_for("media.upload") }}', { form });
+        if (data.rejected.length) G.toast('Not uploaded: ' + data.rejected.join(', '), 'warning');
+        if (data.cleaned && data.cleaned.length) G.toast('Scripts were removed from: ' + data.cleaned.join(', '), 'info');
+        if (data.items.length) G.toast(data.items.length + (data.items.length === 1 ? ' file uploaded.' : ' files uploaded.'), 'success', 2200);
+        this.query = '';
+        await this.load();
+        if (data.items.length) this.current = this.items.find((i) => i.id === data.items[0].id) || null;
+      } catch (error) { G.toast(error.message, 'error'); }
+      this.uploading = false;
+    },
+    async saveAlt() {
+      try {
+        await G.api('/media-library/' + this.current.id, { method: 'PATCH', body: { alt: this.current.alt } });
+        G.toast('Alt text saved.', 'success', 1800);
+      } catch (error) { G.toast(error.message, 'error'); }
+    },
+    async copy(text) {
+      try { await navigator.clipboard.writeText(text); G.toast('Copied.', 'success', 1500); }
+      catch (error) { G.toast('Copy is not available in this browser. Select the text and copy it manually.', 'warning'); }
+    },
+    async remove() {
+      if (!(await G.confirm(`Delete “${this.current.name}”? Pages that use it will show a missing image. This cannot be undone.`, { confirmLabel: 'Delete' }))) return;
+      try {
+        await G.api('/media-library/' + this.current.id, { method: 'DELETE' });
+        this.current = null;
+        await this.load();
+      } catch (error) { G.toast(error.message, 'error'); }
+    },
+  }));
+});
+</script>
+{% endblock %}

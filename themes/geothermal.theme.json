@@ -1,0 +1,151 @@
+{
+  "granitecms_theme": 1,
+  "name": "Geothermal",
+  "description": "Deep teal with a contrasting orange accent.",
+  "tokens": [
+    {
+      "name": "color-primary",
+      "label": "Primary",
+      "type": "color",
+      "value": "#012b2ffd"
+    },
+    {
+      "name": "color-primary-contrast",
+      "label": "Text on primary",
+      "type": "color",
+      "value": "#ffffff"
+    },
+    {
+      "name": "color-accent",
+      "label": "Accent",
+      "type": "color",
+      "value": "#e95b19fd"
+    },
+    {
+      "name": "color-bg",
+      "label": "Page background",
+      "type": "color",
+      "value": "#ffffff"
+    },
+    {
+      "name": "color-surface",
+      "label": "Surface",
+      "type": "color",
+      "value": "#f1f5f5"
+    },
+    {
+      "name": "color-text",
+      "label": "Text",
+      "type": "color",
+      "value": "#0d2a2d"
+    },
+    {
+      "name": "color-muted",
+      "label": "Muted text",
+      "type": "color",
+      "value": "#4d6568"
+    },
+    {
+      "name": "color-border",
+      "label": "Border",
+      "type": "color",
+      "value": "#d3dedf"
+    },
+    {
+      "name": "color-accent-contrast",
+      "label": "Text on accent",
+      "type": "color",
+      "value": "#012b2ffd"
+    },
+    {
+      "name": "color-on-dark-muted",
+      "label": "Muted text on dark",
+      "type": "color",
+      "value": "#b9cdcf"
+    },
+    {
+      "name": "font-body",
+      "label": "Body font",
+      "type": "font",
+      "value": "system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
+    },
+    {
+      "name": "font-heading",
+      "label": "Heading font",
+      "type": "font",
+      "value": "system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
+    },
+    {
+      "name": "font-mono",
+      "label": "Monospace font",
+      "type": "font",
+      "value": "ui-monospace, 'SF Mono', Menlo, Consolas, monospace"
+    },
+    {
+      "name": "font-size-base",
+      "label": "Base font size",
+      "type": "size",
+      "value": "17px"
+    },
+    {
+      "name": "line-height",
+      "label": "Line height",
+      "type": "text",
+      "value": "1.65"
+    },
+    {
+      "name": "heading-weight",
+      "label": "Heading weight",
+      "type": "text",
+      "value": "700"
+    },
+    {
+      "name": "radius",
+      "label": "Corner radius",
+      "type": "size",
+      "value": "8px"
+    },
+    {
+      "name": "container",
+      "label": "Container width",
+      "type": "size",
+      "value": "1120px"
+    },
+    {
+      "name": "space",
+      "label": "Spacing unit",
+      "type": "size",
+      "value": "1rem"
+    }
+  ],
+  "layouts": [
+    {
+      "name": "Default",
+      "source": "<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>{{ page.seo_title }}{% if not page.is_home %} \u00b7 {{ site.name }}{% endif %}</title>\n  {{ head_tags }}\n</head>\n<body>\n  {% include \"header\" %}\n  <main>\n    {{ content }}\n  </main>\n  {% include \"footer\" %}\n</body>\n</html>\n",
+      "is_default": true
+    },
+    {
+      "name": "Blank",
+      "source": "<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>{{ page.seo_title }}</title>\n  {{ head_tags }}\n</head>\n<body>\n  {{ content }}\n</body>\n</html>\n",
+      "is_default": false
+    }
+  ],
+  "partials": [
+    {
+      "name": "header",
+      "source": "<header class=\"site-header\">\n  <div class=\"g-container site-header-inner\">\n    <a class=\"site-brand\" href=\"/\">\n      {%- if site.header.logo %}<img class=\"site-logo\" src=\"{{ media_url(site.header.logo) }}\" alt=\"{{ '' if site.header.show_title else site.name }}\">{% endif %}\n      {%- if site.header.show_title or not site.header.logo %}<span>{{ site.name }}</span>{% endif -%}\n    </a>\n    <nav class=\"g-nav g-nav-horizontal\" aria-label=\"Main\">\n      <ul>\n        {% for item in nav %}\n        <li{% if item.active %} class=\"is-active\"{% endif %}><a href=\"{{ item.url }}\">{{ item.title }}</a></li>\n        {% endfor %}\n      </ul>\n    </nav>\n  </div>\n</header>\n"
+    },
+    {
+      "name": "footer",
+      "source": "<footer class=\"site-footer\">\n  <div class=\"g-container\">\n    {% if site.footer.logos %}\n    <div class=\"footer-logos\">\n      {% for logo in site.footer.logos %}\n      {% if logo.url %}<a href=\"{{ logo.url }}\"><img src=\"{{ media_url(logo.image) }}\" alt=\"{{ logo.alt }}\"></a>\n      {% else %}<img src=\"{{ media_url(logo.image) }}\" alt=\"{{ logo.alt }}\">{% endif %}\n      {% endfor %}\n    </div>\n    {% endif %}\n    {% if site.footer.links %}\n    <ul class=\"footer-links\">\n      {% for link in site.footer.links %}<li><a href=\"{{ link.url }}\">{{ link.label }}</a></li>\n      {% endfor %}\n    </ul>\n    {% endif %}\n    {% if site.footer.text %}\n    {% for line in site.footer.text %}<p>{{ line }}</p>\n    {% endfor %}\n    {% else %}\n    <p>\u00a9 {{ now.year }} {{ site.name }}{% if site.tagline %} \u2014 {{ site.tagline }}{% endif %}</p>\n    {% endif %}\n  </div>\n</footer>\n"
+    }
+  ],
+  "stylesheets": [
+    {
+      "name": "Geothermal",
+      "css": "/* Geothermal: deep teal with an orange accent. Core block styles load before this file. */\nh1, h2, h3, h4 { color: var(--color-primary); }\na:hover { color: var(--color-accent); }\n\n/* Header and footer sit on the dark teal */\n.site-header {\n  background: var(--color-primary);\n  border-bottom: 3px solid var(--color-accent);\n  position: sticky;\n  top: 0;\n  z-index: 10;\n}\n.site-header-inner {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 2rem;\n  min-height: 68px;\n}\n.site-brand {\n  font-family: var(--font-heading);\n  font-weight: 800;\n  font-size: 1.2rem;\n  letter-spacing: -0.01em;\n  color: var(--color-primary-contrast);\n  text-decoration: none;\n}\n.site-brand:hover { color: var(--color-primary-contrast); }\n.site-header .g-nav a { color: var(--color-on-dark-muted); }\n.site-header .g-nav a:hover,\n.site-header .g-nav .is-active > a { color: var(--color-primary-contrast); }\n.site-header .g-nav .is-active > a {\n  text-decoration: underline;\n  text-decoration-color: var(--color-accent);\n  text-decoration-thickness: 3px;\n  text-underline-offset: 8px;\n}\n.site-footer {\n  background: var(--color-primary);\n  color: var(--color-on-dark-muted);\n  padding-block: 2.5rem;\n  margin-top: 4rem;\n  font-size: 0.9rem;\n}\n.site-footer p { margin: 0; }\n.site-footer a { color: var(--color-primary-contrast); }\n\n/* Hero: teal band, orange call to action */\n.g-hero { background: var(--color-primary); color: var(--color-primary-contrast); }\n.g-hero h1 { color: inherit; }\n.g-hero .g-lead { color: var(--color-on-dark-muted); opacity: 1; }\n.g-hero .g-eyebrow { color: var(--color-accent); }\n.g-hero .g-button-primary { background: var(--color-accent); color: var(--color-accent-contrast); }\n\n/* Buttons keep their own text colour on hover */\na.g-button-primary:hover { color: var(--color-primary-contrast); }\n.g-hero a.g-button-primary:hover { color: var(--color-accent-contrast); }\na.g-button-secondary:hover { color: var(--color-text); }\na.g-button-outline:hover { color: inherit; }\n\n/* Accent details */\n.g-quote { border-left-color: var(--color-accent); }\n.g-card { border-top: 3px solid var(--color-accent); }\n.g-table th { color: var(--color-primary); border-bottom-color: var(--color-accent); }\n.g-divider-line { border-top-color: var(--color-accent); }\n",
+      "position": 0,
+      "enabled": true
+    }
+  ]
+}

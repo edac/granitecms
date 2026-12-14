@@ -1,0 +1,298 @@
+{% extends "admin/base.html" %}
+{% from "admin/_macros.html" import icon, csrf, post_button %}
+{% block title %}{{ theme.name }}{% endblock %}
+{% block crumbs %}<a href="{{ url_for('themes.index') }}">Themes</a>{{ icon('chevron-right') }}<span class="current">{{ theme.name }}</span>{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><div class="row"><h1>{{ theme.name }}</h1>{% if theme.is_active %}<span class="badge badge-success">Active</span>{% endif %}</div><p>{{ theme.description or 'Edit design tokens, layouts, partials and stylesheets.' }}</p></div>
+  <div class="actions">
+    {% if not theme.is_active and current_user.can_edit %}{{ post_button(url_for('themes.activate', theme_id=theme.id), 'Activate theme', 'check', 'btn', confirm='Make “' ~ theme.name ~ '” the active theme? Previews change now; the public site changes at the next export.', confirm_label='Activate') }}{% endif %}
+    <a class="btn" href="{{ preview_base() }}/?theme={{ theme.id }}" target="_blank" rel="noopener">{{ icon('external') }}Preview site</a>
+  </div>
+</div>
+<div class="tabs">
+  {% for key, label, count in [('tokens', 'Design tokens', theme.tokens|length), ('layouts', 'Layouts', theme.layouts|length), ('partials', 'Partials', theme.partials|length), ('stylesheets', 'Stylesheets', theme.stylesheets|length), ('settings', 'Details', none)] %}
+  <a class="tab {{ 'is-active' if tab == key }}" href="{{ url_for('themes.edit', theme_id=theme.id, tab=key) }}">{{ label }}{% if count is not none %}<span class="count">{{ count }}</span>{% endif %}</a>
+  {% endfor %}
+</div>
+
+{% if tab == 'tokens' %}
+<div class="grid" style="grid-template-columns:400px minmax(0,1fr);align-items:start" x-data="tokenEditor">
+  <div class="card">
+    <div class="card-head"><h2>Tokens</h2><span class="spacer"></span><span class="save-state" :class="{ 'is-dirty': dirty }" x-text="dirty ? 'Unsaved changes' : ''"></span>
+      {% if current_user.can_edit %}<button class="btn btn-sm btn-primary" @click="save()" :disabled="saving">Save</button>{% endif %}</div>
+    <div class="card-body">
+      <p class="help" style="margin-bottom:14px">Each token becomes a CSS variable, e.g. <code>var(--color-primary)</code>, usable in any stylesheet, layout or block.</p>
+      <template x-for="group in groups" :key="group.type">
+        <div x-show="group.items.length">
+          <div class="section-title" x-text="group.label"></div>
+          <template x-for="t in group.items" :key="t.name">
+            <div class="token-row">
+              <div class="name"><strong class="truncate" x-text="t.label"></strong><span x-text="'--' + t.name"></span></div>
+              <div>
+                <template x-if="t.type === 'color'">
+                  <div class="color-field"><input type="color" :value="hex(t.value)" @input="set(t, $event.target.value)" :aria-label="t.label"><input class="input input-sm mono" :value="t.value" @input="set(t, $event.target.value)"></div>
+                </template>
+                <template x-if="t.type === 'font'">
+                  <div class="font-field"><input class="input input-sm" :value="t.value" @input="set(t, $event.target.value)" list="font-stacks" :aria-label="t.label">
+                    {% if current_user.can_edit %}<button class="btn btn-sm" type="button" @click="browseFonts(t)" title="Choose from Google Fonts">Browse…</button>{% endif %}</div>
+                </template>
+                <template x-if="t.type !== 'color' && t.type !== 'font'"><input class="input input-sm mono" :value="t.value" @input="set(t, $event.target.value)"></template>
+              </div>
+              <button class="btn btn-ghost btn-icon btn-sm" @click="remove(t)" title="Remove token" aria-label="Remove token">{{ icon('x') }}</button>
+            </div>
+          </template>
+        </div>
+      </template>
+      {% if current_user.can_edit %}
+      <div class="section-title">Add a token</div>
+      <form class="row" @submit.prevent="add()">
+        <input class="input input-sm" placeholder="Label, e.g. Brand dark" x-model="draft.label" required>
+        <select class="select select-sm" style="width:100px" x-model="draft.type"><option value="color">Colour</option><option value="font">Font</option><option value="size">Size</option><option value="text">Other</option></select>
+        <button class="btn btn-sm">{{ icon('plus') }}Add</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+  <div class="card" style="position:sticky;top:0;overflow:hidden">
+    <div class="card-head"><h2>Live preview</h2><span class="spacer"></span>
+      <select class="select select-sm" style="width:auto" x-model="previewPath" aria-label="Preview page">
+        {% for p in pages %}<option value="{{ p.path }}">{{ p.title }}</option>{% endfor %}
+      </select></div>
+    <div class="preview-stage" x-ref="stage" style="height:calc(100vh - 290px);min-height:420px;padding:0;background:#fff;overflow:hidden;justify-content:flex-start">
+      <iframe class="preview-frame" x-ref="frame" :src="Granite.preview.url(previewPath, {{ theme.id }})" @load="applyAll()" title="Theme preview" sandbox="{{ preview_sandbox }}"></iframe>
+    </div>
+  </div>
+  <dialog class="modal modal-lg font-picker" x-ref="fontDialog" @click.self="$refs.fontDialog.close()">
+    <div class="modal-head"><h2>Choose a font<span class="muted" x-show="fontTarget" x-text="fontTarget ? ' for ' + fontTarget.label : ''"></span></h2><span class="spacer"></span>
+      <button class="btn btn-ghost btn-icon btn-sm" @click="$refs.fontDialog.close()" aria-label="Close">{{ icon('x') }}</button></div>
+    <div class="font-picker-tools">
+      <input class="input" type="search" placeholder="Search Google Fonts…" x-model="fontQuery" x-ref="fontSearch" @input="fontLimit = 40" aria-label="Search fonts">
+      <select class="select" x-model="fontCategory" @change="fontLimit = 40" aria-label="Category" style="width:auto">
+        <option value="">All styles</option><option value="sans-serif">Sans serif</option><option value="serif">Serif</option>
+        <option value="display">Display</option><option value="handwriting">Handwriting</option><option value="monospace">Monospace</option>
+      </select>
+      <select class="select" x-model="fontSort" @change="fontLimit = 40" aria-label="Order" style="width:auto"><option value="popular">Most popular</option><option value="name">A to Z</option></select>
+    </div>
+    <div class="modal-body font-picker-list" x-ref="fontList">
+      <p class="muted" x-show="fontsLoading">Loading the font list…</p>
+      <template x-for="font in shownFonts" :key="font.name">
+        <button class="font-option" :class="{ 'is-current': font.name === currentFamily }" @click="chooseFont(font)">
+          <span class="font-sample" :style="`font-family:'${font.name}', ${font.fallback}; font-weight:${font.previewWeight}`" x-text="font.name"></span>
+          <span class="font-meta"><span x-text="font.categoryLabel"></span> · <span x-text="font.weights.length === 1 ? '1 weight' : font.weights.length + ' weights'"></span></span>
+        </button>
+      </template>
+      <p class="muted" x-show="!fontsLoading && !matchingFonts.length">No font matches that search.</p>
+      <div style="text-align:center;padding:10px" x-show="matchingFonts.length > fontLimit"><button class="btn" @click="fontLimit += 40">Show more (<span x-text="matchingFonts.length - fontLimit"></span> left)</button></div>
+    </div>
+    <div class="modal-foot"><span class="muted small" style="margin-right:auto"><span x-text="matchingFonts.length"></span> fonts. Pages load the chosen fonts from Google Fonts.</span>
+      <button class="btn" @click="$refs.fontDialog.close()">Cancel</button></div>
+  </dialog>
+  <datalist id="font-stacks">
+    <option value="system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"></option>
+    <option value="Georgia, 'Times New Roman', Times, serif"></option>
+    <option value="'Iowan Old Style', 'Palatino Linotype', Palatino, serif"></option>
+    <option value="'Helvetica Neue', Helvetica, Arial, sans-serif"></option>
+    <option value="ui-monospace, 'SF Mono', Menlo, Consolas, monospace"></option>
+  </datalist>
+</div>
+
+{% elif tab in ('layouts', 'partials', 'stylesheets') %}
+{% set kind = tab[:-1] %}
+{% set items = theme.layouts if kind == 'layout' else (theme.partials if kind == 'partial' else theme.stylesheets) %}
+{% set help = {
+  'layout': 'A layout is the full HTML document around a page. It must output {{ head_tags }} in the head and {{ content }} where the page goes.',
+  'partial': 'Partials are reusable snippets. Include one anywhere with {% include "name" %}, or with the Partial block.',
+  'stylesheet': 'Enabled stylesheets are combined, in this order, into one theme.css after the tokens and core block styles. Drag to reorder.',
+}[kind] %}
+<div class="card">
+  <div class="card-head"><div><h2>{{ tab|title }}</h2><p class="help" style="margin-top:3px">{{ help }}</p></div><span class="spacer"></span>
+    {% if current_user.can_edit %}
+    <form method="post" action="{{ url_for('themes.asset_create', kind=kind) }}" class="row">{{ csrf() }}
+      <input type="hidden" name="theme_id" value="{{ theme.id }}">
+      <input class="input input-sm" name="name" placeholder="{{ 'partial_name' if kind == 'partial' else 'Name' }}" required style="width:170px"><button class="btn btn-sm btn-primary">{{ icon('plus') }}Add {{ kind }}</button></form>
+    {% endif %}
+  </div>
+  {% if items %}
+  <div class="asset-list" {% if kind == 'stylesheet' %}id="sheet-list"{% endif %}>
+    {% for item in items %}
+    <div class="asset" data-id="{{ item.id }}">
+      {% if kind == 'stylesheet' %}<span class="grip" style="cursor:grab;color:var(--text-3)">{{ icon('grip') }}</span>{% endif %}
+      {{ icon('layout' if kind == 'layout' else ('partial' if kind == 'partial' else 'code')) }}
+      <a href="{{ url_for('themes.asset_edit', kind=kind, asset_id=item.id) }}">{{ item.name }}</a>
+      {% if kind == 'layout' and item.is_default %}<span class="badge plain badge-accent">Default</span>{% endif %}
+      {% if kind == 'stylesheet' and not item.enabled %}<span class="badge plain">Disabled</span>{% endif %}
+      {% if kind == 'partial' %}<code>{{ '{% include "' ~ item.name ~ '" %}' }}</code>{% endif %}
+      <span class="spacer"></span><span class="muted small">{{ item.updated_at|ago }}</span>
+      <a class="btn btn-sm" href="{{ url_for('themes.asset_edit', kind=kind, asset_id=item.id) }}">Edit</a>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty"><h3>No {{ tab }} in this theme</h3><p>{{ 'Add one with the form above.' if current_user.can_edit else '' }}</p></div>
+  {% endif %}
+</div>
+
+{% else %}
+<div class="grid grid-main">
+  <form class="card" method="post" action="{{ url_for('themes.save_settings', theme_id=theme.id) }}">
+    {{ csrf() }}
+    <div class="card-head"><h2>Details</h2></div>
+    <div class="card-body stack">
+      <div class="field"><label for="t-name">Name</label><input class="input" id="t-name" name="name" value="{{ theme.name }}" required></div>
+      <div class="field"><label for="t-desc">Description</label><textarea class="textarea" id="t-desc" name="description" rows="3">{{ theme.description }}</textarea></div>
+    </div>
+    {% if current_user.can_edit %}<div class="card-foot"><button class="btn btn-primary">Save details</button></div>{% endif %}
+  </form>
+  <div class="card">
+    <div class="card-head"><h2>Manage</h2></div>
+    <div class="card-body stack">
+      <div><a class="btn" href="{{ url_for('themes.export', theme_id=theme.id) }}">{{ icon('download') }}Export as .theme.json</a><p class="help" style="margin-top:6px">A single file with every token, layout, partial and stylesheet. Import it on another GraniteCMS install.</p></div>
+      {% if current_user.can_edit %}
+      <div>{{ post_button(url_for('themes.duplicate', theme_id=theme.id), 'Duplicate theme', 'copy') }}</div>
+      <div>
+        {% if theme.is_active %}<button class="btn btn-danger" disabled>{{ icon('trash') }}Delete theme</button><p class="help" style="margin-top:6px">The active theme cannot be deleted. Activate another theme first.</p>
+        {% else %}{{ post_button(url_for('themes.delete', theme_id=theme.id), 'Delete theme', 'trash', 'btn btn-danger', confirm='Delete the theme “' ~ theme.name ~ '” with all of its layouts, partials and stylesheets? This cannot be undone.') }}{% endif %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+{% if tab == 'tokens' %}
+<script>
+document.addEventListener('alpine:init', () => {
+  const previewed = new Set();  // fonts whose sample has been requested; kept out of Alpine's reactivity
+  Alpine.data('tokenEditor', () => ({
+    tokens: {{ theme.tokens|tojson }}, dirty: false, saving: false,
+    fonts: [], fontsLoading: false, fontTarget: null, fontQuery: '', fontCategory: '', fontSort: 'popular', fontLimit: 40,
+    previewPath: {{ (pages[0].path if pages else '/')|tojson }}, draft: { label: '', type: 'color' },
+    init() {
+      window.addEventListener('beforeunload', (e) => { if (this.dirty) { e.preventDefault(); e.returnValue = ''; } });
+      Granite.fitFrame(this.$refs.stage, this.$refs.frame, (w) => Math.max(1280, w));
+      this.$refs.frame.parentNode.style.cssText += ';border:0;border-radius:0;box-shadow:none';
+    },
+    get groups() {
+      return [['color', 'Colours'], ['font', 'Typography'], ['size', 'Sizes'], ['text', 'Other']]
+        .map(([type, label]) => ({ type, label, items: this.tokens.filter((t) => t.type === type) }));
+    },
+    hex(value) { const m = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec((value || '').trim()); return m ? '#' + m[1] : '#000000'; },
+    // The preview is isolated from this page, so changes are sent to it as messages.
+    send(message) { Granite.preview.post(this.$refs.frame, message); },
+    set(token, value) {
+      token.value = value;
+      this.dirty = true;
+      this.send({ type: 'granite:vars', set: [['--' + token.name, value]] });
+    },
+    applyAll() {
+      if (this.dirty) {
+        this.send({ type: 'granite:vars', set: this.tokens.map((t) => ['--' + t.name, t.value]) });
+        this.tokens.filter((t) => t.type === 'font').forEach((t) => this.loadInPreview(t.value));
+      }
+    },
+    // ---- Google Fonts picker ----
+    family(stack) { return (stack || '').split(',')[0].trim().replace(/^['"]|['"]$/g, '').replace(/\s+/g, ' '); },
+    get currentFamily() { return this.fontTarget ? this.family(this.fontTarget.value) : ''; },
+    get matchingFonts() {
+      const q = this.fontQuery.trim().toLowerCase();
+      const list = this.fonts.filter((f) => (!q || f.lower.includes(q)) && (!this.fontCategory || f.category === this.fontCategory));
+      return this.fontSort === 'name' ? list : [...list].sort((a, b) => a.rank - b.rank);
+    },
+    get shownFonts() {
+      const shown = this.matchingFonts.slice(0, this.fontLimit);
+      this.loadSamples(shown);
+      return shown;
+    },
+    fontSpec(font, weights) {
+      const name = encodeURIComponent(font.name).replace(/%20/g, '+');
+      return weights.length === 1 && weights[0] === 400 ? 'family=' + name : 'family=' + name + ':wght@' + weights.join(';');
+    },
+    // Each sample is drawn in its own font; only the letters of the names are downloaded.
+    loadSamples(fonts) {
+      const fresh = fonts.filter((f) => !previewed.has(f.name));
+      if (!fresh.length) return;
+      fresh.forEach((f) => previewed.add(f.name));
+      const text = [...new Set(fresh.map((f) => f.name).join(''))].join('');
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = 'https://fonts.googleapis.com/css2?' + fresh.map((f) => this.fontSpec(f, [f.previewWeight])).join('&') +
+        '&text=' + encodeURIComponent(text) + '&display=swap';
+      document.head.appendChild(link);
+    },
+    async browseFonts(token) {
+      this.fontTarget = token; this.fontQuery = ''; this.fontLimit = 40;
+      this.$refs.fontDialog.showModal();
+      this.$nextTick(() => { this.$refs.fontSearch.focus(); this.$refs.fontList.scrollTop = 0; });
+      if (this.fonts.length || this.fontsLoading) return;
+      this.fontsLoading = true;
+      try {
+        const res = await fetch('{{ url_for("static", filename="admin/data/google-fonts.json") }}');
+        if (!res.ok) throw new Error();
+        const fallbacks = {{ font_fallbacks|tojson }};
+        const labels = { 'sans-serif': 'Sans serif', serif: 'Serif', display: 'Display', handwriting: 'Handwriting', monospace: 'Monospace' };
+        this.fonts = (await res.json()).map(([name, category, weights, italics, rank]) => ({
+          name, lower: name.toLowerCase(), category, categoryLabel: labels[category] || category, weights, rank,
+          fallback: fallbacks[category] || 'sans-serif',
+          previewWeight: weights.includes(400) ? 400 : weights.reduce((a, b) => Math.abs(b - 400) < Math.abs(a - 400) ? b : a) }));
+      } catch (error) { Granite.toast('Could not load the font list.', 'error'); }
+      this.fontsLoading = false;
+    },
+    chooseFont(font) {
+      const value = `'${font.name}', ${font.fallback}`;
+      this.set(this.fontTarget, value);
+      this.loadInPreview(value);
+      this.$refs.fontDialog.close();
+    },
+    // Show an unsaved font choice in the live preview straight away.
+    loadInPreview(stack) {
+      const font = this.fonts.find((f) => f.lower === this.family(stack).toLowerCase());
+      if (!font) return;
+      const wanted = font.weights.filter((w) => [400, 500, 600, 700, 800].includes(w));
+      this.send({ type: 'granite:font', href: 'https://fonts.googleapis.com/css2?'
+        + this.fontSpec(font, wanted.length ? wanted : font.weights.slice(0, 4)) + '&display=swap' });
+    },
+    add() {
+      const name = this.draft.label.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      if (!name) return;
+      if (this.tokens.some((t) => t.name === name)) { Granite.toast('A token called --' + name + ' already exists.', 'error'); return; }
+      const value = { color: '#888888', font: 'system-ui, sans-serif', size: '1rem', text: '' }[this.draft.type];
+      this.tokens.push({ name, label: this.draft.label.trim(), type: this.draft.type, value });
+      this.draft.label = '';
+      this.dirty = true;
+    },
+    remove(token) {
+      this.tokens = this.tokens.filter((t) => t !== token);
+      this.dirty = true;
+      this.send({ type: 'granite:vars', remove: ['--' + token.name] });
+    },
+    async save() {
+      this.saving = true;
+      try {
+        const data = await Granite.api('{{ url_for("themes.save_tokens", theme_id=theme.id) }}', { body: { tokens: this.tokens } });
+        this.tokens = data.tokens;
+        this.dirty = false;
+        Granite.toast('Tokens saved.', 'success', 2000);
+        Granite.preview.reload(this.$refs.frame);
+      } catch (error) { Granite.toast(error.message, 'error'); }
+      this.saving = false;
+    },
+  }));
+});
+</script>
+{% elif tab == 'stylesheets' and current_user.can_edit %}
+<script>
+(function () {
+  const list = document.getElementById('sheet-list');
+  if (!list) return;
+  new Sortable(list, { handle: '.grip', animation: 130, onEnd: async () => {
+    try {
+      await Granite.api('{{ url_for("themes.stylesheet_reorder") }}', { body: { ids: [...list.children].map((el) => Number(el.dataset.id)) } });
+      Granite.toast('Stylesheet order saved.', 'success', 1800);
+    } catch (error) { Granite.toast(error.message, 'error'); }
+  } });
+})();
+</script>
+{% endif %}
+{% endblock %}

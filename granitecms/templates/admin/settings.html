@@ -1,0 +1,51 @@
+{% extends "admin/base.html" %}
+{% from "admin/_macros.html" import icon, csrf %}
+{% block title %}Settings{% endblock %}
+{% block crumbs %}<span class="current">Settings</span>{% endblock %}
+{% block content_class %}content-narrow{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Settings</h1><p>Site details and how the static export is written.</p></div></div>
+<form method="post" class="stack">
+  {{ csrf() }}
+  <div class="card">
+    <div class="card-head"><h2>Site</h2></div>
+    <div class="card-body form-grid">
+      <div class="field"><label for="site_name">Site name</label><input class="input" id="site_name" name="site_name" value="{{ settings.site_name }}" required><p class="help">Available in templates as <code>{{ '{{ site.name }}' }}</code>.</p></div>
+      <div class="field"><label for="site_tagline">Tagline</label><input class="input" id="site_tagline" name="site_tagline" value="{{ settings.site_tagline }}"></div>
+      <div class="field span-2"><label for="base_url">Base URL</label><input class="input" id="base_url" name="base_url" value="{{ settings.base_url }}" placeholder="https://www.example.com"><p class="help">Where the exported site will be hosted. Needed for sitemap.xml, canonical links and absolute links.</p></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>Footer</h2></div>
+    <div class="card-body form-grid">
+      <div class="field span-2"><label for="footer_mode">Footer position</label>
+        <select class="select" id="footer_mode" name="footer_mode">
+          {% for key, (label, css) in footer_modes.items() %}<option value="{{ key }}" {{ 'selected' if settings.footer_mode == key }}>{{ label }}</option>{% endfor %}
+        </select>
+        <p class="help">Applies to every page, in every theme. “When the page is short” keeps the footer from floating in the middle of the window; on longer pages it sits after the content as usual. “Always visible” keeps it on screen while the page scrolls, so it suits a slim footer.</p></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>Static export</h2></div>
+    <div class="card-body form-grid">
+      <div class="field"><label for="link_style">Link style</label>
+        <select class="select" id="link_style" name="link_style">
+          <option value="root" {{ 'selected' if settings.link_style == 'root' }}>Root-relative — /about/</option>
+          <option value="relative" {{ 'selected' if settings.link_style == 'relative' }}>Relative — ../about/index.html</option>
+          <option value="absolute" {{ 'selected' if settings.link_style == 'absolute' }}>Absolute — https://…/about/</option>
+        </select>
+        <p class="help">Relative links also work when the export is opened straight from a folder or hosted in a sub-directory.</p></div>
+      <div class="field"><label for="export_media">Media files</label>
+        <select class="select" id="export_media" name="export_media">
+          <option value="all" {{ 'selected' if settings.export_media == 'all' }}>Copy every file in the library</option>
+          <option value="referenced" {{ 'selected' if settings.export_media == 'referenced' }}>Copy only files used on pages</option>
+        </select></div>
+      <div class="field span-2"><label for="export_dir">Export folder</label><input class="input mono" id="export_dir" name="export_dir" value="{{ settings.get('export_dir', '') }}" placeholder="{{ default_export_dir }}">
+        <p class="help">Absolute path on the server, for example <code>/var/www/html</code>. The site is written straight into this folder: <code>index.html</code> and any other file with the same name as an exported file is <strong>overwritten</strong>. Other files already there are left alone. Blank uses <code>{{ default_export_dir }}</code>.</p></div>
+      <div class="field span-2"><label style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" name="export_on_publish" value="1" {{ 'checked' if settings.export_on_publish }}> Export the site automatically when a page is published or unpublished</label>
+        <p class="help">The whole site is written to the export folder straight away, so the change is live without pressing Export. Turn this off to export only from the Static export screen.</p></div>
+    </div>
+    <div class="card-foot"><button class="btn btn-primary">Save settings</button></div>
+  </div>
+</form>
+{% endblock %}

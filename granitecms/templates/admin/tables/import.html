@@ -1,0 +1,47 @@
+{% extends "admin/base.html" %}
+{% from "admin/_macros.html" import icon, csrf %}
+{% block title %}Import{% endblock %}
+{% block crumbs %}<a href="{{ url_for('tables.index') }}">Data tables</a>{{ icon('chevron-right') }}{% if table %}<a href="{{ back }}">{{ table.name }}</a>{{ icon('chevron-right') }}{% endif %}<span class="current">Import</span>{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Import {{ filename }}</h1><p>{{ count }} row{{ '' if count == 1 else 's' }} found. Check how each column in the file should be imported, then confirm.</p></div></div>
+<form method="post" action="{{ url_for('tables.import_apply') }}" class="stack">
+  {{ csrf() }}
+  <input type="hidden" name="token" value="{{ token }}">
+  {% if table %}<input type="hidden" name="table_id" value="{{ table.id }}">{% endif %}
+  <div class="card">
+    <div class="card-body form-grid">
+      {% if table %}
+      <div class="field"><label>Import into</label><input class="input" value="{{ table.name }}" disabled></div>
+      <div class="field"><label>Existing rows</label>
+        <select class="select" name="mode"><option value="append">Keep them and add the imported rows</option><option value="replace">Replace all {{ table.rows|length }} existing row(s)</option></select></div>
+      {% else %}
+      <div class="field"><label for="imp-name">New table name</label><input class="input" id="imp-name" name="name" value="{{ default_name }}" required></div>
+      {% endif %}
+    </div>
+  </div>
+  <div class="card table-card">
+    <table class="table">
+      <thead><tr><th>Column in file</th><th>Sample values</th><th>Import as</th><th>New column label</th><th>Type</th></tr></thead>
+      <tbody>
+      {% for item in mapping %}
+        <tr x-data="{ target: '{{ item.target }}' }">
+          <td><strong>{{ item.header }}</strong></td>
+          <td class="muted small" style="max-width:260px">{% for value in item.sample %}<div class="truncate">{{ value if value is not none else '—' }}</div>{% endfor %}</td>
+          <td><select class="select select-sm" name="target_{{ loop.index0 }}" x-model="target" style="min-width:170px">
+            <option value="__new__">New column</option>
+            {% if table %}{% for column in table.columns %}<option value="{{ column.key }}">Existing: {{ column.label }}</option>{% endfor %}{% endif %}
+            <option value="__skip__">Do not import</option>
+          </select></td>
+          <td><input class="input input-sm" name="label_{{ loop.index0 }}" value="{{ item.inferred.label }}" x-show="target === '__new__'"></td>
+          <td><select class="select select-sm" name="type_{{ loop.index0 }}" x-show="target === '__new__'">
+            {% for value, label in column_types %}<option value="{{ value }}" {{ 'selected' if value == item.inferred.type }}>{{ label }}</option>{% endfor %}
+          </select></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <div class="card-foot"><a class="btn" href="{{ back }}">Cancel</a><button class="btn btn-primary">Import {{ count }} row{{ '' if count == 1 else 's' }}</button></div>
+  </div>
+  <p class="help">Values that do not fit the chosen type (for example text in a Number column) are left blank and counted in the result message.</p>
+</form>
+{% endblock %}

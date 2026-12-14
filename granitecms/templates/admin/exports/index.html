@@ -1,0 +1,73 @@
+{% extends "admin/base.html" %}
+{% from "admin/_macros.html" import icon, csrf, status_badge %}
+{% block title %}Static export{% endblock %}
+{% block crumbs %}<span class="current">Static export</span>{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Static export</h1><p>Renders every published page to plain HTML files with the theme stylesheet, media and data tables, and writes them into the export folder as a complete website.</p></div>
+  {% if current_user.can_edit %}
+  <div class="actions"><form method="post" action="{{ url_for('exports.run') }}">{{ csrf() }}<button class="btn btn-primary" {{ 'disabled' if not summary.published or problem }}>{{ icon('rocket') }}Export now</button></form></div>
+  {% endif %}
+</div>
+
+<div class="grid grid-main">
+  <div>
+    {% if problem %}
+    <div class="notice notice-danger" style="margin-bottom:16px">{{ icon('alert') }}<div><strong>The export folder cannot be used.</strong> {{ problem }}{% if current_user.is_admin %} <a href="{{ url_for('settings.index') }}">Open settings</a>{% else %} Ask an administrator to change it in Settings.{% endif %}</div></div>
+    {% endif %}
+    {% if summary.changed or summary.drafts %}
+    <div class="notice notice-warning" style="margin-bottom:16px">{{ icon('alert') }}<div>
+      {% if summary.changed %}<strong>{{ summary.changed|length }} page{{ '' if summary.changed|length == 1 else 's' }} with unpublished changes</strong> will export in {{ 'its' if summary.changed|length == 1 else 'their' }} last published version:
+        {% for page in summary.changed %}<a href="{{ url_for('pages.edit', page_id=page.id) }}">{{ page.title }}</a>{% if not loop.last %}, {% endif %}{% endfor %}.<br>{% endif %}
+      {% if summary.drafts %}<strong>{{ summary.drafts|length }} draft{{ '' if summary.drafts|length == 1 else 's' }}</strong> will be left out:
+        {% for page in summary.drafts %}<a href="{{ url_for('pages.edit', page_id=page.id) }}">{{ page.title }}</a>{% if not loop.last %}, {% endif %}{% endfor %}.{% endif %}
+    </div></div>
+    {% endif %}
+    {% for job in jobs %}
+      {% if loop.first or job.id == live_id %}
+        {% with live = (job.id == live_id or not job.is_finished) %}{% include "admin/exports/_job.html" %}{% endwith %}
+      {% endif %}
+    {% else %}
+    <div class="card"><div class="empty">{{ icon('rocket') }}<h3>No exports yet</h3><p>{% if summary.published %}Run the first export to produce the static site.{% else %}Publish at least one page, then export.{% endif %}</p></div></div>
+    {% endfor %}
+
+    {% if jobs|length > 1 %}
+    <div class="card table-card">
+      <div class="card-head"><h2>History</h2></div>
+      <table class="table">
+        <thead><tr><th>Export</th><th>Status</th><th>Pages</th><th>Warnings</th><th>By</th><th></th></tr></thead>
+        <tbody>
+        {% for job in jobs %}
+          <tr>
+            <td><strong>#{{ job.id }}</strong> <span class="muted small">{{ job.started_at|dt }} UTC</span></td>
+            <td>{{ status_badge(job.status) }}</td>
+            <td class="muted">{{ job.page_count }}</td>
+            <td class="muted">{{ job.warning_count }}</td>
+            <td class="muted">{{ job.user.username if job.user else 'CLI' }}</td>
+            <td class="actions"><a class="btn btn-sm btn-ghost" href="{{ url_for('exports.index', job=job.id) }}">Log</a></td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="stack">
+    <div class="card">
+      <div class="card-head"><h2>What gets exported</h2></div>
+      <div class="card-body stack small">
+        <div><strong>{{ summary.published }}</strong> published page{{ '' if summary.published == 1 else 's' }}, plus one page per row for collection pages.</div>
+        <div>Link style: <strong>{{ {'root': 'root-relative', 'relative': 'relative', 'absolute': 'absolute'}[link_style] }}</strong>{% if base_url %} · base URL <code>{{ base_url }}</code>{% endif %}</div>
+        <div>Export folder:<br><code style="word-break:break-all">{{ root }}</code></div>
+        <div class="muted">Files are written straight into this folder. Existing files with the same name, such as <code>index.html</code>, are overwritten. Files from an earlier export that are no longer part of the site are removed; anything else in the folder is left alone.</div>
+        {% if current_user.is_admin %}<a href="{{ url_for('settings.index') }}">Change the export folder and settings</a>{% endif %}
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>From the command line</h2></div>
+      <div class="card-body small"><p class="muted">For scheduled exports or deploy scripts:</p><pre class="log" style="margin:0">flask --app wsgi export</pre></div>
+    </div>
+  </div>
+</div>
+{% endblock %}

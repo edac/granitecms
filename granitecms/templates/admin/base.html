@@ -1,0 +1,147 @@
+{% from "admin/_macros.html" import icon, csrf %}
+<!doctype html>
+<html lang="en" data-preview-base="{{ preview_base() }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>{% block title %}Dashboard{% endblock %} · GraniteCMS</title>
+  <script>document.documentElement.dataset.theme = localStorage.getItem('granite.theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');</script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='admin/css/admin.css') }}">
+  {% block head %}{% endblock %}
+  <script defer src="{{ url_for('static', filename='vendor/alpine.min.js') }}"></script>
+</head>
+<body>
+{% include "admin/_icons.html" %}
+{% set section = request.blueprint %}
+<div class="shell" x-data="shell" :class="{ 'is-collapsed': collapsed }">
+  <aside class="sidebar">
+    <a class="brand" href="{{ url_for('dashboard.index') }}"><span class="brand-mark">G</span><span class="brand-name">GraniteCMS</span></a>
+    <nav class="side-nav" aria-label="Main">
+      {% macro link(endpoint, label, icon_name, active) %}
+      <a class="side-link {{ 'is-active' if active }}" href="{{ url_for(endpoint) }}" title="{{ label }}">{{ icon(icon_name) }}<span class="side-text">{{ label }}</span></a>
+      {% endmacro %}
+      {{ link('dashboard.index', 'Dashboard', 'dashboard', section == 'dashboard') }}
+      <div class="side-label">Content</div>
+      {{ link('pages.index', 'Pages', 'file', section == 'pages') }}
+      {{ link('tables.index', 'Data tables', 'table', section == 'tables') }}
+      {{ link('media.index', 'Media', 'image', section == 'media') }}
+      <div class="side-label">Design</div>
+      {{ link('themes.index', 'Themes', 'palette', section == 'themes') }}
+      {{ link('components.index', 'Components', 'component', section == 'components') }}
+      {{ link('header.index', 'Header', 'layout', section == 'header') }}
+      {{ link('footer.index', 'Footer', 'layout', section == 'footer') }}
+      <div class="side-label">Publish</div>
+      {{ link('exports.index', 'Static export', 'rocket', section == 'exports') }}
+      {% if current_user.is_admin %}
+      <div class="side-label">Administration</div>
+      {{ link('users.index', 'Users', 'users', section == 'users') }}
+      {{ link('settings.index', 'Settings', 'settings', section == 'settings') }}
+      {% endif %}
+    </nav>
+    <div class="side-foot">
+      <button class="side-link" style="width:100%;border:0;background:none;cursor:pointer;font:inherit" @click="toggleSidebar()" :title="collapsed ? 'Expand sidebar' : 'Collapse sidebar'">{{ icon('sidebar') }}<span class="side-text">Collapse</span></button>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <nav class="crumbs" aria-label="Breadcrumb">{% block crumbs %}<span class="current">Dashboard</span>{% endblock %}</nav>
+      <span class="spacer"></span>
+      <button class="search-trigger" @click="$dispatch('open-palette')">{{ icon('search') }}<span>Search or jump to…</span><kbd>Ctrl K</kbd></button>
+      {% if not current_user.can_edit %}<span class="badge plain" title="Your role can view but not change content">Read-only</span>{% endif %}
+      <a class="btn btn-ghost btn-sm" href="{{ preview_base() }}/" target="_blank" rel="noopener" title="Open the site preview in a new tab">{{ icon('external') }}View site</a>
+      <button class="btn btn-ghost btn-icon btn-sm" @click="toggleTheme()" :title="dark ? 'Switch to light mode' : 'Switch to dark mode'" aria-label="Toggle colour mode"><span x-show="!dark">{{ icon('moon') }}</span><span x-show="dark" x-cloak>{{ icon('sun') }}</span></button>
+      <div class="menu-wrap" x-data="{ open: false }" @click.outside="open = false" @keydown.escape="open = false">
+        <button class="avatar" @click="open = !open" aria-label="Account menu">{{ current_user.initials }}</button>
+        <div class="menu" x-show="open" x-cloak x-transition.opacity.duration.100ms>
+          <div class="menu-head"><strong>{{ current_user.username }}</strong><br>{{ current_user.role|title }}</div>
+          <div class="menu-sep"></div>
+          <a class="menu-item" href="{{ url_for('auth.account') }}">{{ icon('user') }}Account</a>
+          <form method="post" action="{{ url_for('auth.logout') }}">{{ csrf() }}<button class="menu-item">{{ icon('logout') }}Sign out</button></form>
+        </div>
+      </div>
+    </header>
+    {% block main %}
+    <main class="content"><div class="content-inner {% block content_class %}{% endblock %}">{% block content %}{% endblock %}</div></main>
+    {% endblock %}
+  </div>
+
+  <div class="toasts" role="status" aria-live="polite">
+    <template x-for="toast in $store.toasts.items" :key="toast.id">
+      <div class="toast" :class="'toast-' + toast.type"><span x-text="toast.message"></span><button @click="$store.toasts.dismiss(toast.id)" aria-label="Dismiss">{{ icon('x') }}</button></div>
+    </template>
+  </div>
+</div>
+
+<dialog class="modal" id="confirm-dialog">
+  <form method="dialog" style="display:contents">
+    <div class="modal-head"><h2 data-title>Are you sure?</h2></div>
+    <div class="modal-body"><p data-message class="muted" style="margin:0"></p></div>
+    <div class="modal-foot"><button class="btn" value="cancel">Cancel</button><button class="btn btn-danger-solid" value="ok" data-ok>Confirm</button></div>
+  </form>
+</dialog>
+
+{% set commands = [
+  {'group': 'Go to', 'title': 'Dashboard', 'icon': 'dashboard', 'url': url_for('dashboard.index')},
+  {'group': 'Go to', 'title': 'Pages', 'icon': 'file', 'url': url_for('pages.index')},
+  {'group': 'Go to', 'title': 'Data tables', 'icon': 'table', 'url': url_for('tables.index')},
+  {'group': 'Go to', 'title': 'Media library', 'icon': 'image', 'url': url_for('media.index')},
+  {'group': 'Go to', 'title': 'Themes', 'icon': 'palette', 'url': url_for('themes.index')},
+  {'group': 'Go to', 'title': 'Components', 'icon': 'component', 'url': url_for('components.index')},
+  {'group': 'Go to', 'title': 'Header', 'icon': 'layout', 'url': url_for('header.index')},
+  {'group': 'Go to', 'title': 'Footer', 'icon': 'layout', 'url': url_for('footer.index')},
+  {'group': 'Go to', 'title': 'Static export', 'icon': 'rocket', 'url': url_for('exports.index')},
+  {'group': 'Go to', 'title': 'Account', 'icon': 'user', 'url': url_for('auth.account')},
+  {'group': 'Actions', 'title': 'New page', 'icon': 'plus', 'url': url_for('pages.index') + '#new'},
+  {'group': 'Actions', 'title': 'New data table', 'icon': 'plus', 'url': url_for('tables.index') + '#new'},
+] + ([
+  {'group': 'Go to', 'title': 'Users', 'icon': 'users', 'url': url_for('users.index')},
+  {'group': 'Go to', 'title': 'Settings', 'icon': 'settings', 'url': url_for('settings.index')},
+] if current_user.is_admin else []) %}
+<dialog class="modal palette" x-data="palette({{ commands|tojson|forceescape }})" @open-palette.window="open()"
+        @keydown.down.prevent="move(1)" @keydown.up.prevent="move(-1)" @keydown.enter.prevent="go()" @click.self="$root.close()">
+  <div style="display:flex;flex-direction:column;width:100%">
+    <div class="palette-input">{{ icon('search') }}<input x-ref="input" x-model="query" @input="active = 0; search()" placeholder="Search pages, tables, themes… or type a command" aria-label="Search"></div>
+    <div class="palette-list">
+      <template x-for="(item, index) in results" :key="item.group + item.url + item.title">
+        <div>
+          <div class="palette-group" x-show="groupLabel(index)" x-text="groupLabel(index)"></div>
+          <div class="palette-item" :class="{ 'is-active': index === active }" @mousemove="active = index" @click="go(item)">
+            <svg class="icon"><use :href="'#i-' + (item.icon || 'file')"></use></svg><span x-text="item.title"></span><span class="hint" x-text="item.hint || ''"></span>
+          </div>
+        </div>
+      </template>
+      <div class="empty" x-show="!results.length" style="padding:26px">Nothing matches “<span x-text="query"></span>”.</div>
+    </div>
+    <div class="palette-foot"><span><kbd>↑</kbd> <kbd>↓</kbd> to move</span><span><kbd>Enter</kbd> to open</span><span><kbd>Esc</kbd> to close</span></div>
+  </div>
+</dialog>
+
+<dialog class="modal modal-xl" x-data="mediaPicker" @click.self="$root.close()">
+  <div class="modal-head">
+    <h2>Choose from media</h2><span class="spacer"></span>
+    <input class="input input-sm" style="width:220px" placeholder="Search files…" x-model="query" @input="search()">
+    <label class="btn btn-sm btn-primary" style="cursor:pointer">{{ icon('upload') }}<span x-text="uploading ? 'Uploading…' : 'Upload'"></span><input type="file" multiple hidden @change="upload($event.target.files); $event.target.value = ''"></label>
+    <button class="btn btn-ghost btn-icon btn-sm" @click="$root.close()" aria-label="Close">{{ icon('x') }}</button>
+  </div>
+  <div class="modal-body" @dragover.prevent @drop.prevent="upload($event.dataTransfer.files)">
+    <div class="media-grid">
+      <template x-for="item in items" :key="item.id">
+        <button class="media-item" @click="choose(item)" :title="item.name">
+          <div class="preview" :style="item.is_image ? `background-image:url('${item.url}')` : ''"><span x-show="!item.is_image" x-text="item.filename.split('.').pop()"></span></div>
+          <div class="name" x-text="item.name"></div>
+        </button>
+      </template>
+    </div>
+    <div class="empty" x-show="!items.length && !loading"><h3>No files yet</h3><p>Upload a file, or drop files anywhere in this window.</p></div>
+  </div>
+</dialog>
+
+<script>window.__flashes = {{ get_flashed_messages(with_categories=true)|tojson }};</script>
+<script src="{{ url_for('static', filename='vendor/htmx.min.js') }}"></script>
+<script src="{{ url_for('static', filename='vendor/sortable.min.js') }}"></script>
+<script src="{{ url_for('static', filename='admin/js/app.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

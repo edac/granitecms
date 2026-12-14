@@ -1,0 +1,133 @@
+{% extends "admin/base.html" %}
+{% from "admin/_macros.html" import icon, csrf, status_badge, post_button %}
+{% block title %}Pages{% endblock %}
+{% block crumbs %}<span class="current">Pages</span>{% endblock %}
+{% macro node(page) %}
+<li data-id="{{ page.id }}">
+  <div class="tree-row" data-status="{{ page.status }}" data-text="{{ (page.title ~ ' ' ~ page.path)|lower }}" x-show="visible($el)">
+    <input type="checkbox" name="ids" value="{{ page.id }}" form="bulk-form" x-model="selected" aria-label="Select {{ page.title }}">
+    <span class="grip" title="Drag to reorder or nest" {% if page.is_home %}style="visibility:hidden"{% endif %}>{{ icon('grip') }}</span>
+    {{ icon('home' if page.is_home else ('table' if page.is_collection else 'file')) }}
+    <div style="min-width:0">
+      <a class="tree-title" href="{{ url_for('pages.edit', page_id=page.id) }}">{{ page.title }}</a>
+      <div class="tree-path truncate">{{ page.path }}</div>
+    </div>
+    {% if page.is_collection %}<span class="badge plain badge-accent" title="One page per row of “{{ page.table.name }}”">Collection · {{ page.table.name }}</span>{% endif %}
+    {% if page.mode == 'code' %}<span class="badge plain">Code</span>{% endif %}
+    {% if not page.show_in_nav and not page.is_collection %}<span class="badge plain" title="Not shown in navigation menus">Hidden from nav</span>{% endif %}
+    <span class="spacer"></span>
+    <span class="muted small nowrap">{{ page.updated_at|ago }}</span>
+    {{ status_badge(page.status) }}
+    <div class="menu-wrap" x-data="{ open: false }" @click.outside="open = false">
+      <button class="btn btn-ghost btn-icon btn-sm" @click="open = !open" aria-label="Actions for {{ page.title }}">{{ icon('more') }}</button>
+      <div class="menu" x-show="open" x-cloak>
+        <a class="menu-item" href="{{ url_for('pages.edit', page_id=page.id) }}">{{ icon('file') }}Edit</a>
+        {% if not page.is_collection %}<a class="menu-item" href="{{ preview_base() }}{{ page.path }}" target="_blank" rel="noopener">{{ icon('external') }}Preview</a>{% endif %}
+        {% if current_user.can_edit %}
+        {% if page.status != 'published' %}{{ post_button(url_for('pages.publish', page_id=page.id), 'Publish', 'check', 'menu-item') }}{% endif %}
+        {% if page.is_published %}{{ post_button(url_for('pages.unpublish', page_id=page.id), 'Unpublish', 'eye-off', 'menu-item') }}{% endif %}
+        {{ post_button(url_for('pages.duplicate', page_id=page.id), 'Duplicate', 'copy', 'menu-item') }}
+        <div class="menu-sep"></div>
+        {{ post_button(url_for('pages.delete', page_id=page.id), 'Delete', 'trash', 'menu-item danger', confirm='Delete “' ~ page.title ~ '”? Any pages nested under it move up one level. This cannot be undone.') }}
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  <ul class="tree-list" data-parent="{{ page.id }}">{% for child in page.children %}{{ node(child) }}{% endfor %}</ul>
+</li>
+{% endmacro %}
+{% block content %}
+<div x-data="pageTree">
+  <div class="page-head">
+    <div><h1>Pages</h1><p>Drag pages to reorder them or nest one under another; the address follows the structure.</p></div>
+    {% if current_user.can_edit %}<div class="actions"><button class="btn btn-primary" @click="$refs.create.showModal()">{{ icon('plus') }}New page</button></div>{% endif %}
+  </div>
+
+  {% set roots = tree|selectattr('1', 'equalto', 0)|map(attribute=0)|list %}
+  {% if roots %}
+  <div class="row" style="margin-bottom:12px">
+    <div class="btn-group">
+      {% for value, label in [('', 'All'), ('published', 'Published'), ('changed', 'Changed'), ('draft', 'Draft')] %}
+      <button class="btn btn-sm" :class="{ 'is-on': status === '{{ value }}' }" @click="status = '{{ value }}'">{{ label }}</button>
+      {% endfor %}
+    </div>
+    <input class="input input-sm" style="width:240px" placeholder="Filter by title or address…" x-model="query">
+    <span class="spacer"></span><span class="muted small">{{ tree|length }} page{{ '' if tree|length == 1 else 's' }}</span>
+  </div>
+  <div class="card table-card">
+    <form id="bulk-form" method="post" action="{{ url_for('pages.bulk') }}">{{ csrf() }}<input type="hidden" name="action" x-ref="action"></form>
+    <div class="bulk-bar" x-show="selected.length" x-cloak>
+      <span x-text="selected.length + ' selected'"></span><span class="spacer"></span>
+      <button class="btn btn-sm" @click="bulk('publish')">Publish</button>
+      <button class="btn btn-sm" @click="bulk('unpublish')">Unpublish</button>
+      <button class="btn btn-sm btn-danger" @click="bulk('delete')">Delete</button>
+      <button class="btn btn-sm btn-ghost" @click="selected = []">Clear</button>
+    </div>
+    <ul class="tree-list" data-parent="" x-ref="root">{% for page in roots %}{{ node(page) }}{% endfor %}</ul>
+  </div>
+  {% else %}
+  <div class="card"><div class="empty">{{ icon('file') }}<h3>No pages yet</h3><p>The first page you create becomes the home page.</p>{% if current_user.can_edit %}<button class="btn btn-primary" @click="$refs.create.showModal()">New page</button>{% endif %}</div></div>
+  {% endif %}
+
+  <dialog class="modal" x-ref="create">
+    <form method="post" action="{{ url_for('pages.create') }}" style="display:contents">
+      {{ csrf() }}
+      <div class="modal-head"><h2>New page</h2></div>
+      <div class="modal-body stack">
+        <div class="field"><label for="np-title">Title</label><input class="input" id="np-title" name="title" required placeholder="e.g. Services" autocomplete="off"></div>
+        {% if roots %}
+        <div class="field"><label for="np-parent">Parent</label>
+          <select class="select" id="np-parent" name="parent_id">
+            {% for page, depth in tree %}<option value="{{ page.id }}">{{ '— ' * depth }}{{ page.title }}</option>{% endfor %}
+          </select><p class="help">The page address is built from its parent’s address.</p></div>
+        {% endif %}
+        <div class="field"><label>Start with</label>
+          <label class="check"><input type="radio" name="mode" value="blocks" checked> Block builder</label>
+          <label class="check"><input type="radio" name="mode" value="code"> Code (HTML + Jinja)</label>
+          <p class="help">You can switch at any time.</p></div>
+      </div>
+      <div class="modal-foot"><button class="btn" type="button" @click="$refs.create.close()">Cancel</button><button class="btn btn-primary">Create page</button></div>
+    </form>
+  </dialog>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.addEventListener('alpine:init', () => {
+  Alpine.data('pageTree', () => ({
+    status: '', query: '', selected: [],
+    init() {
+      if (location.hash === '#new' && this.$refs.create) this.$nextTick(() => this.$refs.create.showModal());
+      if (!{{ current_user.can_edit|tojson }}) return;
+      this.$root.querySelectorAll('.tree-list').forEach((list) => new Sortable(list, {
+        group: 'pages', handle: '.grip', animation: 140, fallbackOnBody: true, swapThreshold: 0.6,
+        emptyInsertThreshold: 14,
+        onEnd: async (event) => {
+          if (event.from === event.to && event.oldIndex === event.newIndex) return;
+          const order = [...event.to.children].map((li) => Number(li.dataset.id));
+          try {
+            await Granite.api('{{ url_for("pages.reorder") }}', { body: {
+              id: Number(event.item.dataset.id), parent_id: Number(event.to.dataset.parent) || null, order } });
+            location.reload();
+          } catch (error) {
+            Granite.toast(error.message, 'error');
+            setTimeout(() => location.reload(), 1800);
+          }
+        },
+      }));
+    },
+    visible(row) {
+      const q = this.query.trim().toLowerCase();
+      return (!this.status || row.dataset.status === this.status) && (!q || row.dataset.text.includes(q));
+    },
+    async bulk(action) {
+      if (action === 'delete' && !(await Granite.confirm(
+        `Delete ${this.selected.length} page(s)? Nested pages move up one level. This cannot be undone.`,
+        { confirmLabel: 'Delete' }))) return;
+      this.$refs.action.value = action;
+      document.getElementById('bulk-form').submit();
+    },
+  }));
+});
+</script>
+{% endblock %}

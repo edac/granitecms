@@ -1,0 +1,76 @@
+{% extends "admin/base.html" %}
+{% from "admin/_macros.html" import icon, csrf, post_button %}
+{% block title %}Themes{% endblock %}
+{% block crumbs %}<span class="current">Themes</span>{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Themes</h1><p>A theme holds design tokens, layouts, partials and stylesheets. One theme is active at a time and is used for previews and exports.</p></div>
+  {% if current_user.can_edit %}
+  <div class="actions">
+    <form method="post" action="{{ url_for('themes.import_theme') }}" enctype="multipart/form-data" class="inline-form">{{ csrf() }}
+      <label class="btn" style="cursor:pointer">{{ icon('upload') }}Import<input type="file" name="file" accept=".json,application/json" hidden onchange="this.form.submit()"></label></form>
+    <button class="btn btn-primary" onclick="document.getElementById('new-theme').showModal()">{{ icon('plus') }}New theme</button>
+  </div>
+  {% endif %}
+</div>
+
+<div class="grid grid-3" style="margin-bottom:28px">
+  {% for theme in themes %}
+  <div class="card theme-card">
+    <a class="swatches" href="{{ url_for('themes.edit', theme_id=theme.id) }}" aria-label="Edit {{ theme.name }}">
+      {% for token in theme.tokens if token.type == 'color' %}{% if loop.index <= 7 %}<span style="background:{{ token.value }}"></span>{% endif %}{% endfor %}
+    </a>
+    <div class="card-body" style="flex:1">
+      <div class="row"><h2><a href="{{ url_for('themes.edit', theme_id=theme.id) }}" style="color:inherit">{{ theme.name }}</a></h2>{% if theme.is_active %}<span class="badge badge-success">Active</span>{% endif %}</div>
+      <p class="muted small" style="margin:6px 0 0">{{ theme.description or 'No description.' }}</p>
+      <p class="faint small" style="margin:8px 0 0">{{ theme.layouts|length }} layout{{ '' if theme.layouts|length == 1 else 's' }} · {{ theme.partials|length }} partial{{ '' if theme.partials|length == 1 else 's' }} · {{ theme.stylesheets|length }} stylesheet{{ '' if theme.stylesheets|length == 1 else 's' }}</p>
+    </div>
+    <div class="card-foot" style="justify-content:flex-start">
+      <a class="btn btn-sm" href="{{ url_for('themes.edit', theme_id=theme.id) }}">Edit</a>
+      {% if current_user.can_edit %}
+      {% if not theme.is_active %}{{ post_button(url_for('themes.activate', theme_id=theme.id), 'Activate', '', 'btn btn-sm', confirm='Make “' ~ theme.name ~ '” the active theme? Previews change now; the public site changes at the next export.', confirm_label='Activate') }}{% endif %}
+      {{ post_button(url_for('themes.duplicate', theme_id=theme.id), 'Duplicate', '', 'btn btn-sm btn-ghost') }}
+      {% endif %}
+      <a class="btn btn-sm btn-ghost" href="{{ url_for('themes.export', theme_id=theme.id) }}" title="Download as .theme.json">{{ icon('download') }}</a>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="page-head" style="margin-bottom:12px"><div><h2>Shared across all themes</h2><p>Partials and stylesheets here are available whichever theme is active. A theme’s own partial with the same name takes priority.</p></div></div>
+<div class="grid grid-2">
+  {% for kind, label, items in [('partial', 'Partials', global_partials), ('stylesheet', 'Stylesheets', global_stylesheets)] %}
+  <div class="card">
+    <div class="card-head"><h2>{{ label }}</h2><span class="spacer"></span>
+      {% if current_user.can_edit %}
+      <form method="post" action="{{ url_for('themes.asset_create', kind=kind) }}" class="row">{{ csrf() }}
+        <input class="input input-sm" name="name" placeholder="{{ 'partial_name' if kind == 'partial' else 'Name' }}" required style="width:150px"><button class="btn btn-sm">{{ icon('plus') }}Add</button></form>
+      {% endif %}
+    </div>
+    {% if items %}
+    <div class="asset-list">
+      {% for item in items %}
+      <div class="asset">{{ icon('partial' if kind == 'partial' else 'code') }}<a href="{{ url_for('themes.asset_edit', kind=kind, asset_id=item.id) }}">{{ item.name }}</a>
+        {% if kind == 'stylesheet' and not item.enabled %}<span class="badge plain">Disabled</span>{% endif %}
+        <span class="spacer"></span><span class="muted small">{{ item.updated_at|ago }}</span></div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="card-body"><p class="muted" style="margin:0">None yet.</p></div>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+
+<dialog class="modal" id="new-theme">
+  <form method="post" action="{{ url_for('themes.create') }}" style="display:contents">
+    {{ csrf() }}
+    <div class="modal-head"><h2>New theme</h2></div>
+    <div class="modal-body stack">
+      <div class="field"><label for="nt-name">Name</label><input class="input" id="nt-name" name="name" required autocomplete="off"></div>
+      <p class="help">The theme starts as a copy of the default starter: tokens, a default and a blank layout, header and footer partials, and one stylesheet.</p>
+    </div>
+    <div class="modal-foot"><button class="btn" type="button" onclick="this.closest('dialog').close()">Cancel</button><button class="btn btn-primary">Create theme</button></div>
+  </form>
+</dialog>
+{% endblock %}

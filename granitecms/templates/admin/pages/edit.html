@@ -1,0 +1,283 @@
+{% extends "admin/base.html" %}
+{% from "admin/_macros.html" import icon, csrf, post_button %}
+{% block title %}{{ page.title }}{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/codemirror/codemirror.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/codemirror/material-darker.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/quill/quill.snow.css') }}">
+{% endblock %}
+{% block crumbs %}<a href="{{ url_for('pages.index') }}">Pages</a>{{ icon('chevron-right') }}<span class="current">{{ page.title }}</span>{% endblock %}
+
+{% macro field_template(group) %}
+<template x-for="f in fields('{{ group }}')" :key="selected.id + ':' + f.key">
+  <div class="field">
+    <template x-if="f.type !== 'boolean'"><label x-text="f.label"></label></template>
+    <template x-if="f.type === 'text'"><input class="input" :value="val(f)" @input="setProp(f.key, $event.target.value)"></template>
+    <template x-if="f.type === 'textarea'"><textarea class="textarea" rows="4" :value="val(f)" @input="setProp(f.key, $event.target.value)"></textarea></template>
+    <template x-if="f.type === 'number'"><input class="input" type="number" :value="val(f)" @input="setProp(f.key, $event.target.value)"></template>
+    <template x-if="f.type === 'boolean'"><label class="switch"><input type="checkbox" :checked="!!val(f)" @change="setProp(f.key, $event.target.checked)"><span class="track"></span><span x-text="f.label"></span></label></template>
+    <template x-if="f.type === 'select'">
+      <select class="select" @change="setProp(f.key, $event.target.value)">
+        <template x-for="o in f.options" :key="o.value"><option :value="o.value" :selected="String(o.value) === String(val(f))" x-text="o.label"></option></template>
+      </select>
+    </template>
+    <template x-if="f.type === 'color'">
+      <div class="color-field">
+        <input type="color" :value="hex(val(f))" @input="setProp(f.key, $event.target.value)" :aria-label="f.label + ' picker'">
+        <input class="input mono" :value="val(f)" placeholder="none — or var(--color-primary)" @input="setProp(f.key, $event.target.value)">
+        <button class="btn btn-ghost btn-icon btn-sm" x-show="val(f)" @click="setProp(f.key, '')" title="Clear">{{ icon('x') }}</button>
+      </div>
+    </template>
+    <template x-if="f.type === 'media'">
+      <div class="media-field">
+        <div class="media-thumb" :style="val(f) ? `background-image:url('${Granite.mediaUrl(val(f))}')` : ''"><span x-show="!val(f)">{{ icon('image') }}</span></div>
+        <input class="input" :value="val(f)" placeholder="File name or URL" @input="setProp(f.key, $event.target.value)">
+        <button class="btn btn-sm" @click="chooseMedia(f.key)">Choose</button>
+      </div>
+    </template>
+    <template x-if="f.type === 'url'"><input class="input" list="page-links" :value="val(f)" placeholder="/page/ or https://…" @input="setProp(f.key, $event.target.value)"></template>
+    <template x-if="f.type === 'table'">
+      <select class="select" @change="setProp(f.key, $event.target.value)">
+        <option value="">Choose a table…</option>
+        <template x-for="t in tables" :key="t.id"><option :value="t.slug" :selected="t.slug === val(f)" x-text="t.name"></option></template>
+      </select>
+    </template>
+    <template x-if="f.type === 'partial'">
+      <select class="select" @change="setProp(f.key, $event.target.value)">
+        <option value="">Choose a partial…</option>
+        <template x-for="name in partials" :key="name"><option :value="name" :selected="name === val(f)" x-text="name"></option></template>
+      </select>
+    </template>
+    <template x-if="f.type === 'richtext'"><div x-init="mountRich($el, f.key)"></div></template>
+    <template x-if="f.type === 'code'"><div class="code-inline tall" x-init="mountCode($el, f.key, f.mode)"></div></template>
+    <p class="help" x-show="f.help" x-text="f.help"></p>
+    <p class="help" x-show="f.type === 'table' && val(f) && tableBySlug(val(f))">Column keys: <span class="mono" x-text="tableBySlug(val(f)) ? tableBySlug(val(f)).columns.map(c => c.key).join(', ') : ''"></span></p>
+  </div>
+</template>
+{% endmacro %}
+
+{% block main %}
+<div class="workspace" x-data="pageEditor(window.__state)" @keydown.window="onKey($event)">
+  <div class="ws-bar">
+    <a class="btn btn-ghost btn-icon btn-sm" href="{{ url_for('pages.index') }}" title="Back to pages" aria-label="Back to pages">{{ icon('chevron-left') }}</a>
+    <input class="ws-title" x-model="page.title" @input="touch()" aria-label="Page title" :disabled="!canEdit">
+    <span class="badge" :class="'badge-' + status" x-text="statusLabel"></span>
+    <span class="tree-path truncate" x-text="path"></span>
+    <span class="spacer"></span>
+    <span class="save-state" :class="{ 'is-dirty': dirty }" x-text="saveLabel"></span>
+    <div class="btn-group" role="group" aria-label="Editing mode">
+      <button class="btn btn-sm" :class="{ 'is-on': page.mode === 'blocks' }" @click="setMode('blocks')">{{ icon('section') }}Blocks</button>
+      <button class="btn btn-sm" :class="{ 'is-on': page.mode === 'code' }" @click="setMode('code')">{{ icon('code') }}Code</button>
+    </div>
+    <template x-if="canEdit">
+      <div class="row">
+        <button class="btn" @click="save()" :disabled="saving" title="Save draft (Ctrl+S)">Save</button>
+        <button class="btn btn-primary" @click="publish()" :disabled="saving" x-text="status === 'published' && !dirty ? 'Published' : 'Publish'"></button>
+      </div>
+    </template>
+    <div class="menu-wrap" x-data="{ open: false }" @click.outside="open = false">
+      <button class="btn btn-icon" @click="open = !open" aria-label="More actions">{{ icon('more') }}</button>
+      <div class="menu" x-show="open" x-cloak>
+        <a class="menu-item" :href="viewUrl" target="_blank" rel="noopener">{{ icon('external') }}Open preview in new tab</a>
+        {% if current_user.can_edit %}
+        <button class="menu-item" x-show="status !== 'draft'" @click="open = false; unpublish()">{{ icon('eye-off') }}Unpublish</button>
+        {% if page.has_changes %}{{ post_button(url_for('pages.discard', page_id=page.id), 'Discard unpublished changes', 'refresh', 'menu-item', confirm='Return this page to its published version? Your unpublished edits stay in the history.', confirm_label='Discard changes') }}{% endif %}
+        {{ post_button(url_for('pages.duplicate', page_id=page.id), 'Duplicate page', 'copy', 'menu-item') }}
+        <div class="menu-sep"></div>
+        {{ post_button(url_for('pages.delete', page_id=page.id), 'Delete page', 'trash', 'menu-item danger', confirm='Delete “' ~ page.title ~ '”? Any pages nested under it move up one level. This cannot be undone.') }}
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="ws-body editor-body" :class="{ 'is-code': page.mode === 'code' }">
+    <!-- left: outline or source -->
+    <section class="pane">
+      <div class="pane-fill" x-show="page.mode === 'blocks'">
+        <div class="pane-head"><span>Blocks</span><span class="spacer"></span>
+          <button class="btn btn-sm btn-primary" @click="openPicker(null)" x-show="canEdit">{{ icon('plus') }}Add</button></div>
+        <div class="pane-scroll pane-pad">
+          <ul class="outline" x-ref="outline"></ul>
+          <div class="empty" x-show="!page.blocks.length" style="padding:30px 10px">
+            {{ icon('section') }}<h3>This page is empty</h3><p>Add a section, then put content blocks inside it.</p>
+            <button class="btn btn-primary" @click="openPicker(null)" x-show="canEdit">Add the first block</button>
+          </div>
+        </div>
+      </div>
+      <div class="pane-fill" x-show="page.mode === 'code'" x-cloak>
+        <div class="pane-head"><span>Page source · HTML + Jinja</span><span class="spacer"></span>
+          <button class="btn btn-ghost btn-sm" @click="$refs.help.showModal()">{{ icon('info') }}Variables</button></div>
+        <div class="code-host" x-ref="source"></div>
+      </div>
+    </section>
+
+    <!-- centre: preview -->
+    <section class="pane preview-pane">
+      <div class="pane-head" style="background:var(--surface)">
+        <span>Preview</span>
+        <template x-if="collectionTable">
+          <select class="select select-sm" style="width:auto;max-width:220px;text-transform:none;letter-spacing:0;font-weight:400" x-model.number="rowId" @change="refreshPreview()" aria-label="Preview row">
+            <template x-for="r in collectionTable.rows" :key="r.id"><option :value="r.id" x-text="'Row: ' + r.label"></option></template>
+          </select>
+        </template>
+        <span class="spacer"></span>
+        <span class="spinner faint" x-show="rendering" x-cloak></span>
+        <span class="faint" style="text-transform:none;letter-spacing:0;font-weight:400" x-text="zoom"></span>
+        <div class="btn-group" role="group" aria-label="Preview width">
+          <button class="btn btn-sm btn-icon" :class="{ 'is-on': device === 'desktop' }" @click="device = 'desktop'" title="Desktop width">{{ icon('monitor') }}</button>
+          <button class="btn btn-sm btn-icon" :class="{ 'is-on': device === 'tablet' }" @click="device = 'tablet'" title="Tablet width">{{ icon('tablet') }}</button>
+          <button class="btn btn-sm btn-icon" :class="{ 'is-on': device === 'phone' }" @click="device = 'phone'" title="Phone width">{{ icon('phone') }}</button>
+        </div>
+      </div>
+      <div class="preview-stage" x-ref="stage"><iframe class="preview-frame" name="granite-editor" x-ref="frame" title="Page preview" sandbox="{{ preview_sandbox }}"></iframe></div>
+      <div class="preview-errors" x-show="errors.length" x-cloak>
+        <template x-for="(e, i) in errors" :key="i"><div><strong x-text="e.where + ': '"></strong><span x-text="e.message"></span></div></template>
+      </div>
+    </section>
+
+    <!-- right: inspector -->
+    <section class="pane inspector">
+      <div class="pane-tabs">
+        <button class="tab" :class="{ 'is-active': tab === 'block' }" @click="tab = 'block'" x-show="page.mode === 'blocks'">Block</button>
+        <button class="tab" :class="{ 'is-active': tab === 'page' }" @click="tab = 'page'">Page</button>
+        <button class="tab" :class="{ 'is-active': tab === 'history' }" @click="tab = 'history'; loadHistory()">History</button>
+      </div>
+      <div class="pane-scroll pane-pad">
+        <!-- block tab -->
+        <div x-show="tab === 'block' && page.mode === 'blocks'">
+          <template x-for="b in (selected ? [selected] : [])" :key="b.id">
+            <div>
+              <div class="row" style="margin-bottom:14px">
+                <svg class="icon icon-lg" style="color:var(--accent)"><use :href="'#i-' + typeOf(b).icon"></use></svg>
+                <div style="min-width:0"><strong x-text="typeOf(b).label"></strong><div class="muted small" x-text="typeOf(b).description"></div></div>
+              </div>
+              <template x-if="!blockTypes[b.type]"><div class="notice notice-danger">This block uses a component that no longer exists. Delete it or recreate the component “<span x-text="b.type.replace('c:', '')"></span>”.</div></template>
+              {{ field_template('main') }}
+              <details>
+                <summary>Advanced</summary>
+                {{ field_template('Advanced') }}
+                <div class="row row-wrap" x-show="canEdit">
+                  <button class="btn btn-sm" @click="convertToHtml(b.id)" x-show="b.type !== 'html'" title="Replace this block with its generated HTML so you can edit the markup directly">{{ icon('code') }}Convert to HTML</button>
+                </div>
+              </details>
+            </div>
+          </template>
+          <div class="empty" x-show="!selected" style="padding:36px 8px">{{ icon('square') }}<h3>No block selected</h3><p>Select a block in the outline, or click it in the preview, to edit its settings.</p></div>
+        </div>
+
+        <!-- page tab -->
+        <div x-show="tab === 'page'" x-cloak>
+          <div class="section-title">Address</div>
+          <div class="field" x-show="!isHome && !page.table_id"><label>Slug</label><input class="input mono" x-model="page.slug" @input="touch()"><p class="help">The last part of the address. Letters, numbers and dashes.</p></div>
+          <div class="field" x-show="!isHome"><label>Parent page</label>
+            <select class="select" x-model.number="page.parent_id" @change="touch()">
+              <option :value="0">None (top level)</option>
+              <template x-for="p in parents" :key="p.id"><option :value="p.id" x-text="p.label" :selected="p.id === page.parent_id"></option></template>
+            </select></div>
+          <p class="help" x-show="isHome">This is the home page, served at <code>/</code>.</p>
+
+          <div class="section-title">Layout &amp; navigation</div>
+          <div class="field"><label>Layout</label>
+            <select class="select" x-model.number="page.layout_id" @change="touch()">
+              <option :value="0">Theme default</option>
+              <template x-for="l in layouts" :key="l.id"><option :value="l.id" x-text="l.name" :selected="l.id === page.layout_id"></option></template>
+            </select></div>
+          <div class="field" x-show="!page.table_id"><label class="switch"><input type="checkbox" x-model="page.show_in_nav" @change="touch()"><span class="track"></span><span>Show in navigation</span></label></div>
+          <div class="field" x-show="page.show_in_nav && !page.table_id"><label>Navigation label</label><input class="input" x-model="page.nav_label" @input="touch()" :placeholder="page.title"></div>
+
+          <div class="section-title">Collection</div>
+          <div class="field" x-show="!isHome"><label>Generate one page per row of</label>
+            <select class="select" x-model.number="page.table_id" @change="onTableChange()">
+              <option :value="0">— Not a collection page —</option>
+              <template x-for="t in tables" :key="t.id"><option :value="t.id" x-text="t.name" :selected="t.id === page.table_id"></option></template>
+            </select>
+            <p class="help">Use <code x-text="'{' + '{ row.column_key }' + '}'"></code> in any text field or in code to show that row’s values.</p></div>
+          <div class="field" x-show="collectionTable"><label>Address comes from column</label>
+            <select class="select" x-model="page.slug_column" @change="touch()">
+              <template x-for="c in (collectionTable ? collectionTable.columns : [])" :key="c.key"><option :value="c.key" x-text="c.label" :selected="c.key === page.slug_column"></option></template>
+            </select><p class="help">Each row’s page is addressed by this value, e.g. <code>/team/avery-stone/</code>.</p></div>
+          <p class="help" x-show="isHome">The home page cannot be a collection page.</p>
+
+          <div class="section-title">Search engines</div>
+          <div class="field"><label>SEO title</label><input class="input" x-model="page.meta.title" @input="touch()" :placeholder="page.title"></div>
+          <div class="field"><label>Description</label><textarea class="textarea" rows="3" x-model="page.meta.description" @input="touch()"></textarea></div>
+
+          <div class="section-title">Page code</div>
+          <div class="field"><label>Page CSS</label><div class="code-inline" x-ref="css"></div><p class="help">Added in a &lt;style&gt; tag on this page only.</p></div>
+          <div class="field"><label>Extra &lt;head&gt; code</label><div class="code-inline" x-ref="head"></div><p class="help">Meta tags, fonts or scripts for this page.</p></div>
+        </div>
+
+        <!-- history tab -->
+        <div x-show="tab === 'history'" x-cloak>
+          <p class="help" style="margin-bottom:10px">A version is recorded each time the page is saved or published. Autosaves are not recorded.</p>
+          <template x-for="(r, i) in history" :key="r.id">
+            <div class="history-item">
+              <div style="min-width:0"><strong x-text="when(r.at)"></strong><div class="muted small truncate" x-text="r.user + (r.label ? ' · ' + r.label : '')"></div></div>
+              <span class="spacer"></span>
+              <span class="badge plain" x-show="i === 0">Latest</span>
+              <button class="btn btn-sm" x-show="i > 0 && canEdit" @click="restore(r.id)">Restore</button>
+            </div>
+          </template>
+          <div class="empty" x-show="!history.length" style="padding:30px 8px"><p>No saved versions yet.</p></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <datalist id="page-links"><template x-for="l in links" :key="l"><option :value="l"></option></template></datalist>
+
+  <!-- block picker -->
+  <dialog class="modal modal-lg" x-ref="picker" @click.self="$refs.picker.close()">
+    <div class="modal-head"><h2>Add a block</h2><span class="spacer"></span>
+      <input class="input input-sm" style="width:220px" placeholder="Search blocks…" x-model="pickerQuery" x-ref="pickerSearch">
+      <button class="btn btn-ghost btn-icon btn-sm" @click="$refs.picker.close()" aria-label="Close">{{ icon('x') }}</button></div>
+    <div class="modal-body">
+      <template x-for="cat in pickerGroups" :key="cat.name">
+        <div>
+          <div class="picker-cat" x-text="cat.name"></div>
+          <div class="block-picker">
+            <template x-for="t in cat.items" :key="t.type">
+              <button class="block-choice" @click="addBlock(t.type)">
+                <svg class="icon"><use :href="'#i-' + t.icon"></use></svg><strong x-text="t.label"></strong><span x-text="t.description"></span>
+              </button>
+            </template>
+          </div>
+        </div>
+      </template>
+      <div class="empty" x-show="!pickerGroups.length"><p>No block matches that search.</p></div>
+    </div>
+  </dialog>
+
+  <!-- template variable help -->
+  <dialog class="modal modal-lg" x-ref="help" @click.self="$refs.help.close()">
+    <div class="modal-head"><h2>Template variables</h2><span class="spacer"></span><button class="btn btn-ghost btn-icon btn-sm" @click="$refs.help.close()" aria-label="Close">{{ icon('x') }}</button></div>
+    <div class="modal-body">
+      <p class="muted">Page source, HTML blocks, layouts, partials and components are Jinja templates. Any text field in a block can also contain expressions.</p>
+      <table class="table">
+        <tbody>
+          {% raw %}
+          <tr><td><code>{{ site.name }}</code>, <code>{{ site.tagline }}</code>, <code>{{ site.base_url }}</code></td><td>Site settings</td></tr>
+          <tr><td><code>{{ page.title }}</code>, <code>{{ page.url }}</code>, <code>{{ page.description }}</code></td><td>The current page</td></tr>
+          <tr><td><code>{% for item in nav %}…{% endfor %}</code></td><td>Navigation: <code>item.title</code>, <code>item.url</code>, <code>item.active</code>, <code>item.children</code></td></tr>
+          <tr><td><code>{% for r in tables.team %}{{ r.name }}{% endfor %}</code></td><td>Rows of a data table, by table key</td></tr>
+          <tr><td><code>{{ row.column_key }}</code>, <code>{{ row._url }}</code></td><td>On collection pages: the current row. <code>_url</code> links to a row’s page</td></tr>
+          <tr><td><code>{{ media_url('photo.jpg') }}</code></td><td>Address of an uploaded file</td></tr>
+          <tr><td><code>{{ url_for_page('about') }}</code></td><td>Address of a page, by slug, id or path</td></tr>
+          <tr><td><code>{% include "header" %}</code></td><td>Include a partial from the theme</td></tr>
+          <tr><td><code>{{ value|dateformat('%d %B %Y') }}</code>, <code>{{ text|slugify }}</code></td><td>Extra filters, alongside the standard Jinja filters</td></tr>
+          {% endraw %}
+        </tbody>
+      </table>
+    </div>
+  </dialog>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>window.__state = {{ state|tojson }};</script>
+<script src="{{ url_for('static', filename='vendor/codemirror/codemirror.js') }}"></script>
+{% for f in ['mode-xml', 'mode-javascript', 'mode-css', 'mode-htmlmixed', 'addon-overlay', 'mode-jinja2', 'addon-closetag', 'addon-closebrackets', 'addon-matchbrackets', 'addon-active-line'] %}
+<script src="{{ url_for('static', filename='vendor/codemirror/' ~ f ~ '.js') }}"></script>
+{% endfor %}
+<script src="{{ url_for('static', filename='vendor/quill/quill.js') }}"></script>
+<script src="{{ url_for('static', filename='admin/js/editor.js') }}"></script>
+{% endblock %}

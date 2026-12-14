@@ -1,0 +1,158 @@
+{% extends "admin/base.html" %}
+{% from "admin/_macros.html" import icon, csrf, post_button %}
+{% block title %}{{ component.name }}{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/codemirror/codemirror.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/codemirror/material-darker.css') }}">
+{% endblock %}
+{% block crumbs %}<a href="{{ url_for('components.index') }}">Components</a>{{ icon('chevron-right') }}<span class="current">{{ component.name }}</span>{% endblock %}
+{% block main %}
+<div class="workspace" x-data="componentEditor">
+  <div class="ws-bar">
+    <a class="btn btn-ghost btn-icon btn-sm" href="{{ url_for('components.index') }}" title="Back" aria-label="Back">{{ icon('chevron-left') }}</a>
+    <input class="ws-title" x-model="name" @input="touch()" aria-label="Component name">
+    <span class="badge plain">Component</span>
+    <span class="spacer"></span>
+    <span class="save-state" :class="{ 'is-dirty': dirty }" x-text="saving ? 'Saving…' : (dirty ? 'Unsaved changes' : '')"></span>
+    <div class="menu-wrap" x-data="{ open: false }" @click.outside="open = false">
+      <button class="btn" @click="open = !open">{{ icon('history') }}History</button>
+      <div class="menu" x-show="open" x-cloak style="min-width:300px;max-height:360px;overflow:auto">
+        {% for revision in history %}
+        <div class="menu-item" style="cursor:default"><div><strong>{{ revision.created_at|dt }}</strong><div class="muted small">{{ revision.user.username if revision.user else 'system' }}{% if revision.label %} · {{ revision.label }}{% endif %}</div></div><span class="spacer"></span>
+          {% if loop.first %}<span class="badge plain">Latest</span>{% elif current_user.can_edit %}<button class="btn btn-sm" @click="restore({{ revision.id }})">Restore</button>{% endif %}</div>
+        {% else %}
+        <div class="menu-head">No saved versions yet.</div>
+        {% endfor %}
+      </div>
+    </div>
+    {% if current_user.can_edit %}
+    <button class="btn btn-primary" @click="save()" :disabled="saving" title="Save (Ctrl+S)">Save</button>
+    {{ post_button(url_for('components.delete', component_id=component.id), '', 'trash', 'btn btn-icon btn-danger', confirm='Delete the component “' ~ component.name ~ '”? It is used on ' ~ used_on|length ~ ' page(s); those blocks will show an error until they are removed.', title='Delete') }}
+    {% endif %}
+  </div>
+  <div class="ws-body" style="grid-template-columns:380px minmax(0,1fr) minmax(0,1fr)">
+    <section class="pane">
+      <div class="pane-head">Fields editors fill in</div>
+      <div class="pane-scroll pane-pad">
+        <div class="field" style="margin-bottom:14px"><label>Description</label><input class="input" x-model="description" @input="touch()" placeholder="Shown in the block picker"></div>
+        <div class="field" style="margin-bottom:14px"><label class="switch"><input type="checkbox" x-model="isContainer" @change="touch()"><span class="track"></span><span>Can contain other blocks</span></label><p class="help">Output nested blocks with <code x-text="'{' + '{ children }' + '}'"></code>.</p></div>
+        <div class="section-title">Fields</div>
+        <div x-ref="fields">
+          <template x-for="(f, i) in fields" :key="f._id">
+            <div class="card" style="padding:10px;margin-bottom:8px" :data-id="f._id">
+              <div class="row" style="margin-bottom:8px">
+                <span class="grip" style="cursor:grab;color:var(--text-3)">{{ icon('grip') }}</span>
+                <input class="input input-sm" placeholder="Label" x-model="f.label" @input="onLabel(f)">
+                <select class="select select-sm" style="width:130px" x-model="f.type" @change="touch()">
+                  {% for value, label in field_types %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+                </select>
+                <button class="btn btn-ghost btn-icon btn-sm" @click="fields.splice(i, 1); touch()" title="Remove field" aria-label="Remove field">{{ icon('x') }}</button>
+              </div>
+              <div class="row">
+                <input class="input input-sm mono" style="width:130px" placeholder="key" x-model="f.key" @input="f._keyed = true; touch()" title="Name used in the template">
+                <input class="input input-sm" placeholder="Default value" x-model="f.default" @input="touch()" x-show="f.type !== 'boolean'">
+                <label class="check small" x-show="f.type === 'boolean'"><input type="checkbox" x-model="f.default" @change="touch()"> On by default</label>
+              </div>
+              <input class="input input-sm" style="margin-top:8px" placeholder="Options, comma separated" x-show="f.type === 'select'" x-model="f._options" @input="touch()">
+            </div>
+          </template>
+        </div>
+        <button class="btn btn-sm" @click="addField()">{{ icon('plus') }}Add field</button>
+        {% if used_on %}
+        <div class="section-title">Used on</div>
+        {% for page in used_on %}<div class="small"><a href="{{ url_for('pages.edit', page_id=page.id) }}">{{ page.title }}</a></div>{% endfor %}
+        {% endif %}
+      </div>
+    </section>
+    <section class="pane">
+      <div class="pane-head"><span>Template · HTML + Jinja</span><span class="spacer"></span>
+        <span style="text-transform:none;letter-spacing:0;font-weight:400">Use field keys as variables: <code x-text="fields.length ? '{' + '{ ' + fields[0].key + ' }' + '}' : ''"></code></span></div>
+      <div class="code-host" x-ref="code"></div>
+    </section>
+    <section class="pane preview-pane">
+      <div class="pane-head" style="background:var(--surface)"><span>Preview with default values</span><span class="spacer"></span><span class="spinner faint" x-show="rendering" x-cloak></span></div>
+      <div class="preview-stage"><div class="preview-holder" style="width:100%;height:100%"><iframe class="preview-frame" x-ref="frame" title="Component preview" sandbox="{{ preview_sandbox }}" style="width:100%;height:100%"></iframe></div></div>
+      <div class="preview-errors" x-show="errors.length" x-cloak><template x-for="(e, i) in errors" :key="i"><div><strong x-text="e.where + ': '"></strong><span x-text="e.message"></span></div></template></div>
+    </section>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='vendor/codemirror/codemirror.js') }}"></script>
+{% for f in ['mode-xml', 'mode-javascript', 'mode-css', 'mode-htmlmixed', 'addon-overlay', 'mode-jinja2', 'addon-closetag', 'addon-closebrackets', 'addon-matchbrackets', 'addon-active-line'] %}
+<script src="{{ url_for('static', filename='vendor/codemirror/' ~ f ~ '.js') }}"></script>
+{% endfor %}
+<script>
+document.addEventListener('alpine:init', () => {
+  const G = Granite;
+  const initial = {{ {'name': component.name, 'description': component.description, 'fields': component.fields,
+                      'template': component.template, 'is_container': component.is_container}|tojson }};
+  const canEdit = {{ current_user.can_edit|tojson }};
+  let seq = 0;
+  const prep = (f) => ({ ...f, _id: ++seq, _keyed: true,
+    _options: (f.options || []).map((o) => (typeof o === 'object' ? o.value : o)).join(', ') });
+  const keyOf = (label) => (label.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'field');
+
+  Alpine.data('componentEditor', () => ({
+    name: initial.name, description: initial.description, isContainer: initial.is_container,
+    fields: initial.fields.map(prep), dirty: false, saving: false, rendering: false, errors: [],
+    init() {
+      this.editor = G.code(this.$refs.code, { mode: 'jinja2', value: initial.template, readOnly: !canEdit, onChange: () => this.touch() });
+      this.schedule = G.debounce(() => this.preview(), 400);
+      new Sortable(this.$refs.fields, { handle: '.grip', animation: 130, draggable: '.card', onEnd: (event) => {
+        const { oldDraggableIndex: from, newDraggableIndex: to } = event;
+        if (from === to) return;
+        const moved = this.fields.splice(from, 1)[0];
+        this.fields.splice(to, 0, moved);
+        this.touch();
+      } });
+      window.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); this.save(); }
+      });
+      window.addEventListener('beforeunload', (e) => { if (this.dirty) { e.preventDefault(); e.returnValue = ''; } });
+      this.preview();
+    },
+    touch() { this.dirty = true; this.schedule(); },
+    onLabel(field) { if (!field._keyed) field.key = keyOf(field.label); this.touch(); },
+    addField() {
+      this.fields.push({ _id: ++seq, _keyed: false, _options: '', key: 'field_' + (this.fields.length + 1), label: '', type: 'text', default: '' });
+      this.touch();
+    },
+    payload() {
+      return { name: this.name, description: this.description, is_container: this.isContainer, template: this.editor.getValue(),
+        fields: this.fields.map((f) => ({ key: f.key, label: f.label, type: f.type,
+          default: f.type === 'boolean' ? !!f.default : f.default, options: f._options })) };
+    },
+    async preview() {
+      this.rendering = true;
+      try {
+        const data = await G.api('{{ url_for("components.preview") }}', { body: this.payload() });
+        this.$refs.frame.srcdoc = data.html;
+        this.errors = data.errors;
+      } catch (error) { this.errors = [{ where: 'Preview', message: error.message }]; }
+      this.rendering = false;
+    },
+    async save() {
+      if (!canEdit || this.saving) return;
+      this.saving = true;
+      try {
+        const data = await G.api('{{ url_for("components.save", component_id=component.id) }}', { body: this.payload() });
+        this.fields = data.fields.map(prep);
+        this.dirty = false;
+        G.toast('Component saved.', 'success', 2000);
+      } catch (error) { G.toast(error.message, 'error'); }
+      this.saving = false;
+    },
+    async restore(id) {
+      if (!(await G.confirm('The template and fields are replaced by this version. The current version stays in the history.',
+        { title: 'Restore this version?', confirmLabel: 'Restore', danger: false }))) return;
+      try {
+        await G.api('{{ url_for("components.restore", component_id=component.id, revision_id=0) }}'.replace(/0$/, id), { body: {} });
+        this.dirty = false;
+        location.reload();
+      } catch (error) { G.toast(error.message, 'error'); }
+    },
+  }));
+});
+</script>
+{% endblock %}
