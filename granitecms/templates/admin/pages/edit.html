@@ -35,6 +35,19 @@
         <button class="btn btn-sm" @click="chooseMedia(f.key)">Choose</button>
       </div>
     </template>
+    <template x-if="f.type === 'medialist'">
+      <div>
+        <div class="media-list">
+          <template x-for="(name, i) in listOf(f)" :key="i + ':' + name">
+            <div class="media-list-item" :style="`background-image:url('${Granite.mediaUrl(name)}')`" :title="name">
+              <button type="button" class="media-list-move" x-show="i > 0" @click="moveInList(f, i, -1)" title="Move earlier" aria-label="Move earlier">‹</button>
+              <button type="button" class="media-list-remove" @click="removeFromList(f, i)" title="Remove" aria-label="Remove">×</button>
+            </div>
+          </template>
+        </div>
+        <button class="btn btn-sm" @click="addToList(f)">{{ icon('plus') }}Add image</button>
+      </div>
+    </template>
     <template x-if="f.type === 'url'"><input class="input" list="page-links" :value="val(f)" placeholder="/page/ or https://…" @input="setProp(f.key, $event.target.value)"></template>
     <template x-if="f.type === 'table'">
       <select class="select" @change="setProp(f.key, $event.target.value)">

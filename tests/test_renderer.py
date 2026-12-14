@@ -203,3 +203,79 @@ def test_hero_background_image(app):
     tag = _hero(app, background_image="/media/hills.jpg", overlay="none", text_color="#102030")
     assert "linear-gradient" not in tag and "g-hero-dark" not in tag
     assert "hills.jpg" in tag and "color:#102030" in tag
+
+
+def test_card_image_shape(app):
+    from granitecms.models import DataTable
+    team = DataTable.query.filter_by(slug="team").one()
+    team.columns = [*team.columns, {"key": "photo", "label": "Photo", "type": "media", "required": False, "options": []}]
+    for row in team.rows:
+        row.data = {**row.data, "photo": "face.jpg"}
+    page = Page.query.filter_by(path="/team/").one()
+
+    def cards(shape):
+        page.blocks = [{"id": "d", "type": "datalist", "props": {
+            "table": "team", "display": "cards", "columns": "photo,name", **({"image_shape": shape} if shape else {})}}]
+        db.session.commit()
+        html, renderer = render("/team/", preview=True)
+        assert renderer.errors == []
+        return re.search(r'<img class="(g-card-image[^"]*)"', html).group(1)
+
+    assert cards(None) == "g-card-image"  # cards made before the setting existed stay wide
+    assert cards("wide") == "g-card-image"
+    assert cards("portrait") == "g-card-image g-card-image-portrait"
+    assert cards("round") == "g-card-image g-card-image-round"
+
+
+def _projects(app):
+    from granitecms.models import DataRow, DataTable
+    table = DataTable(name="Projects", slug="projects", columns=[
+        {"key": "name", "label": "Name", "type": "text", "required": True, "options": []},
+        {"key": "category", "label": "Category", "type": "select", "required": False, "options": ["Web", "Print", "Film"]},
+        {"key": "images", "label": "Images", "type": "gallery", "required": False, "options": []},
+    ])
+    for index, (name, category, images) in enumerate([
+            ("Atlas", "Web", ["atlas-1.jpg", "atlas-2.jpg"]), ("Birch", "Print", ["birch.jpg"]),
+            ("Cedar", "Web", None)]):
+        table.rows.append(DataRow(position=index, data={"name": name, "category": category, "images": images}))
+    db.session.add(table)
+    db.session.flush()
+    listing = Page(title="Projects", slug="projects", position=9, parent=Page.query.filter_by(path="/").one(), blocks=[
+        {"id": "d", "type": "datalist", "props": {"table": "projects", "display": "cards", "visitor_filter": "category"}}])
+    detail = Page(title="{{ row.name }}", slug="project", parent=listing, table_id=table.id, slug_column="name",
+                  show_in_nav=False, blocks=[{"id": "g", "type": "gallery", "props": {"column": "images"}}])
+    for page in (listing, detail):
+        page.path = page.compute_path()
+        page.publish()
+    db.session.add_all([listing, detail])
+    db.session.commit()
+    return listing, detail
+
+
+def test_project_showcase_filter_buttons_and_gallery(app):
+    listing, _ = _projects(app)
+    html, renderer = render(listing.path)
+    assert renderer.errors == []
+    # buttons: All, then only the values that are in use, in the select column's order
+    assert re.findall(r'data-g-filter="([^"]*)"', html) == ["", "Web", "Print"]
+    assert re.findall(r'<div class="g-col" data-g-value="([^"]*)"', html) == ["Web", "Print", "Web"]
+    assert html.count("gFilterReady") == 2  # one small script
+    # the card image is the first image of the gallery; a row without images has none
+    assert re.findall(r'class="g-card-image" src="([^"]+)"', html) == ["/media/atlas-1.jpg", "/media/birch.jpg"]
+
+    html, renderer = render(listing.path + "atlas/")
+    assert renderer.errors == []
+    assert re.findall(r'<a class="g-gallery-item" href="([^"]+)"', html) == ["/media/atlas-1.jpg", "/media/atlas-2.jpg"]
+    assert "data-g-lightbox" in html
+    html, renderer = render(listing.path + "cedar/")
+    assert renderer.errors == [] and "g-gallery" not in html  # nothing shown on the public page
+
+
+def test_no_filter_buttons_without_a_choice(app):
+    listing, _ = _projects(app)
+    listing.blocks = [{"id": "d", "type": "datalist", "props": {
+        "table": "projects", "display": "cards", "visitor_filter": "category", "filter_column": "category", "filter_value": "Print"}}]
+    listing.publish()
+    db.session.commit()
+    html, _ = render(listing.path)
+    assert "data-g-filter" not in html and "g-filterable" not in html

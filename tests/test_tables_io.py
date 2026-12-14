@@ -59,3 +59,18 @@ def test_export_round_trip(app):
     assert [r["name"] for r in records] == ["Avery Stone", "Jordan Reyes", "Sam Okafor"]
     headers, records = io.parse_upload("team.json", io.export_json(table).encode())
     assert records[0]["email"] == "avery@example.com"
+
+
+def test_gallery_values():
+    from granitecms.services.tables_io import coerce
+    column = {"key": "images", "label": "Images", "type": "gallery"}
+    assert coerce(column, ["a.jpg", " b.jpg ", ""]) == ["a.jpg", "b.jpg"]
+    assert coerce(column, "a.jpg, b.jpg|c.jpg\nd.jpg") == ["a.jpg", "b.jpg", "c.jpg", "d.jpg"]  # a CSV cell
+    assert coerce(column, '["a.jpg", "b.jpg"]') == ["a.jpg", "b.jpg"]
+    assert coerce(column, []) is None and coerce(column, "") is None
+    try:
+        coerce(dict(column, required=True), [])
+    except ValueError as exc:
+        assert "required" in str(exc)
+    else:
+        raise AssertionError("an empty required gallery was accepted")

@@ -12,11 +12,12 @@ editor hooks for the root element), ``children`` (rendered child HTML) and
 from dataclasses import dataclass, field
 
 from ..models import Component
+from .tables_io import gallery_list
 
 FIELD_TYPES = [
     ("text", "Text"), ("textarea", "Multi-line text"), ("richtext", "Rich text"),
     ("code", "Code"), ("number", "Number"), ("boolean", "Toggle"),
-    ("select", "Select"), ("color", "Colour"), ("media", "Media"),
+    ("select", "Select"), ("color", "Colour"), ("media", "Media"), ("medialist", "Image list"),
     ("url", "Link"), ("table", "Data table"), ("partial", "Partial"),
 ]
 
@@ -91,10 +92,40 @@ def _prepare_datalist(props, renderer, ctx):
             items.append(renderer.render_string(
                 props.get("template") or "", dict(ctx, row=row, index=index), "Data list template"))
     image_col = next((c["key"] for c in columns if c["type"] == "media"), None)
-    text_cols = [c for c in columns if c["key"] != image_col]
+    gallery_cols = [c["key"] for c in columns if c["type"] == "gallery"]
+    text_cols = [c for c in columns if c["key"] != image_col and c["type"] != "gallery"]
+
+    def card_image(row):
+        """The image column's file, or failing that the first image of a gallery column."""
+        if image_col and row.get(image_col):
+            return row[image_col]
+        for key in gallery_cols:
+            images = gallery_list(row.get(key))
+            if images:
+                return images[0]
+        return ""
+
+    # Buttons that let visitors narrow the list to one value of a column.
+    filter_col, filter_values = str(props.get("visitor_filter") or "").strip(), []
+    column = next((c for c in table.columns if c["key"] == filter_col), None)
+    if column is not None and column["type"] != "gallery" and props.get("display") != "custom":
+        present = {str(r.get(filter_col)) for r in rows if r.get(filter_col) not in (None, "")}
+        filter_values = [o for o in column.get("options") or [] if o in present]
+        filter_values += sorted(present - set(filter_values), key=str.lower)
+    if len(filter_values) < 2:
+        filter_col, filter_values = "", []
     return {"rows": rows, "columns": columns, "items": items, "missing": False,
-            "image_col": image_col, "title_col": text_cols[0] if text_cols else None,
-            "detail_cols": text_cols[1:]}
+            "image_col": image_col, "card_image": card_image,
+            "title_col": text_cols[0] if text_cols else None, "detail_cols": text_cols[1:],
+            "filter_col": filter_col, "filter_values": filter_values}
+
+
+def _prepare_gallery(props, renderer, ctx):
+    images = []
+    column, row = str(props.get("column") or "").strip(), ctx.get("row")
+    if column and row:
+        images = gallery_list(row.get(column) if hasattr(row, "get") else None)
+    return {"images": images or gallery_list(props.get("images"))}
 
 
 def _sort_key(value):
@@ -112,8 +143,16 @@ _CELL = """{% macro cell(row, c) -%}
 {%- elif c.type == 'url' -%}<a href="{{ v }}">{{ v }}</a>
 {%- elif c.type == 'email' -%}<a href="mailto:{{ v }}">{{ v }}</a>
 {%- elif c.type == 'media' -%}<img src="{{ media_url(v) }}" alt="" loading="lazy">
+{%- elif c.type == 'gallery' -%}{% for image in v %}<img src="{{ media_url(image) }}" alt="" loading="lazy"> {% endfor %}
 {%- else -%}{{ v }}{%- endif -%}
-{%- endmacro %}"""
+{%- endmacro %}
+{% macro filterbar() -%}
+<div class="g-filter" role="group" aria-label="Filter"><button type="button" class="g-filter-button is-active" data-g-filter="" aria-pressed="true">All</button>{% for value in filter_values %}<button type="button" class="g-filter-button" data-g-filter="{{ value }}" aria-pressed="false">{{ value }}</button>{% endfor %}</div>
+{%- endmacro %}
+{% macro fval(row) -%}{% if filter_col %} data-g-value="{{ row[filter_col] if row[filter_col] is not none else '' }}"{% endif %}{%- endmacro %}"""
+
+_FILTER_JS = """<script>(function(){if(window.gFilterReady)return;window.gFilterReady=1;document.addEventListener('click',function(e){var b=e.target.closest('[data-g-filter]');if(!b)return;var box=b.closest('.g-filterable');if(!box)return;var v=b.getAttribute('data-g-filter');box.querySelectorAll('[data-g-filter]').forEach(function(x){var on=x===b;x.classList.toggle('is-active',on);x.setAttribute('aria-pressed',on?'true':'false');});box.querySelectorAll('[data-g-value]').forEach(function(c){c.hidden=v!==''&&c.getAttribute('data-g-value')!==v;});});})();</script>"""
+_LIGHTBOX_JS = """<script>(function(){if(window.gLightboxReady)return;window.gLightboxReady=1;var d,img,list=[],at=0;function show(i){at=(i+list.length)%list.length;img.src=list[at].href;}function build(){d=document.createElement('dialog');d.className='g-lightbox';d.innerHTML='<button type="button" class="g-lightbox-prev" aria-label="Previous image">&#8249;</button><img alt=""><button type="button" class="g-lightbox-next" aria-label="Next image">&#8250;</button><button type="button" class="g-lightbox-close" aria-label="Close">&#215;</button>';img=d.querySelector('img');document.body.appendChild(d);d.addEventListener('click',function(e){var c=e.target.className||'';if(c==='g-lightbox-prev')show(at-1);else if(c==='g-lightbox-next')show(at+1);else if(e.target!==img)d.close();});d.addEventListener('keydown',function(e){if(e.key==='ArrowLeft')show(at-1);if(e.key==='ArrowRight')show(at+1);});}document.addEventListener('click',function(e){var a=e.target.closest('[data-g-lightbox] a');if(!a||!window.HTMLDialogElement||e.ctrlKey||e.metaKey||e.shiftKey)return;e.preventDefault();if(!d)build();list=Array.prototype.slice.call(a.closest('[data-g-lightbox]').querySelectorAll('a'));d.classList.toggle('g-lightbox-single',list.length<2);show(list.indexOf(a));d.showModal();});})();</script>"""
 
 BUILTIN = [
     # ---- layout -------------------------------------------------------------
@@ -209,6 +248,22 @@ BUILTIN = [
         template="""<p{{ attrs }} class="g-button-wrap {% if props.align %}g-align-{{ props.align }}{% endif %} {{ props.css_class }}"><a class="g-button g-button-{{ props.style }}" href="{{ props.url }}"{% if props.new_tab %} target="_blank" rel="noopener"{% endif %}>{{ props.label }}</a></p>""",
     ),
     BlockType(
+        "gallery", "Gallery", icon="image", summary_key="column", prepare=_prepare_gallery,
+        description="Grid of images that open large when clicked.",
+        fields=[
+            {"key": "images", "label": "Images", "type": "medialist"},
+            {"key": "column", "label": "Or take the images from a column", "type": "text",
+             "help": "On a page bound to a data table: the key of an Image gallery column, for example "
+                     "images. Each row's page then shows that row's images."},
+            {"key": "per_row", "label": "Images per row", "type": "select", "default": "3",
+             "options": _opts(("2", "2"), ("3", "3"), ("4", "4"))},
+            {"key": "shape", "label": "Image shape", "type": "select", "default": "wide",
+             "options": _opts(("wide", "Wide"), ("square", "Square"), ("full", "Whole image, not cropped"))},
+            {"key": "lightbox", "label": "Open images large when clicked", "type": "boolean", "default": True},
+        ],
+        template="""{% if images %}<div{{ attrs }} class="g-gallery g-gallery-{{ props.per_row }} g-gallery-{{ props.shape }} {{ props.css_class }}"{% if props.lightbox %} data-g-lightbox{% endif %}>{% for image in images %}<a class="g-gallery-item" href="{{ media_url(image) }}"><img src="{{ media_url(image) }}" alt="" loading="lazy"></a>{% endfor %}{% if props.lightbox %}""" + _LIGHTBOX_JS + """{% endif %}</div>{% elif preview %}<div{{ attrs }} class="g-placeholder">Add images to the gallery</div>{% endif %}""",
+    ),
+    BlockType(
         "hero", "Hero", icon="hero", summary_key="title",
         description="Large introduction with headline, text, buttons and optional image.",
         fields=[
@@ -266,6 +321,10 @@ BUILTIN = [
              "help": "Comma-separated column keys in display order. Blank shows all."},
             {"key": "per_row", "label": "Cards per row", "type": "select", "default": "3",
              "options": _opts(("2", "2"), ("3", "3"), ("4", "4"))},
+            {"key": "image_shape", "label": "Card image shape", "type": "select", "default": "wide",
+             "options": _opts(("wide", "Wide"), ("square", "Square"), ("portrait", "Portrait (for people)"),
+                              ("round", "Round (for people)"), ("full", "Whole image, not cropped")),
+             "help": "How the image at the top of each card is cropped."},
             {"key": "link_rows", "label": "Link to row pages", "type": "boolean", "default": True,
              "help": "Applies when a collection page is bound to this table."},
             {"key": "sort_by", "label": "Sort by column", "type": "text"},
@@ -274,15 +333,18 @@ BUILTIN = [
             {"key": "filter_column", "label": "Filter column", "type": "text"},
             {"key": "filter_value", "label": "Filter value", "type": "text"},
             {"key": "limit", "label": "Limit", "type": "number", "help": "0 or blank shows every row."},
+            {"key": "visitor_filter", "label": "Filter buttons for visitors", "type": "text",
+             "help": "A column key, for example category. Visitors get a button for each value "
+                     "and can narrow the list to it. Blank shows no buttons."},
             {"key": "template", "label": "Row template", "type": "code", "mode": "jinja2", "raw": True,
              "default": "<p><strong>{{ row.name }}</strong></p>",
              "help": "Used when display is Custom. Rendered once per row with `row` and `index`."},
         ],
         template=_CELL + """{% if missing %}{% if preview %}<div{{ attrs }} class="g-placeholder">Choose a data table</div>{% endif %}
 {% elif props.display == 'custom' %}<div{{ attrs }} class="g-datalist {{ props.css_class }}">{% for item in items %}{{ item }}{% endfor %}</div>
-{% elif props.display == 'cards' %}<div{{ attrs }} class="g-columns g-cols-{{ props.per_row }} g-gap-m g-valign-stretch {{ props.css_class }}">{% for row in rows %}<div class="g-col"><article class="g-card">{% if image_col and row[image_col] %}<img class="g-card-image" src="{{ media_url(row[image_col]) }}" alt="" loading="lazy">{% endif %}<div class="g-card-body">{% if title_col %}<h3>{% if props.link_rows and row._url %}<a href="{{ row._url }}">{{ row[title_col.key] }}</a>{% else %}{{ row[title_col.key] }}{% endif %}</h3>{% endif %}{% for c in detail_cols %}{% if row[c.key] is not none and row[c.key] != '' %}<p><span class="g-label">{{ c.label }}</span> {{ cell(row, c) }}</p>{% endif %}{% endfor %}</div></article></div>{% endfor %}</div>
-{% elif props.display == 'list' %}<ul{{ attrs }} class="g-list {{ props.css_class }}">{% for row in rows %}<li>{% if title_col %}{% if props.link_rows and row._url %}<a href="{{ row._url }}">{{ row[title_col.key] }}</a>{% else %}<strong>{{ row[title_col.key] }}</strong>{% endif %}{% endif %}{% for c in detail_cols %}{% if row[c.key] is not none and row[c.key] != '' %} <span class="g-list-meta">{{ cell(row, c) }}</span>{% endif %}{% endfor %}</li>{% endfor %}</ul>
-{% else %}<div{{ attrs }} class="g-table-wrap {{ props.css_class }}"><table class="g-table"><thead><tr>{% for c in columns %}<th>{{ c.label }}</th>{% endfor %}</tr></thead><tbody>{% for row in rows %}<tr>{% for c in columns %}<td>{% if loop.first and props.link_rows and row._url %}<a href="{{ row._url }}">{{ cell(row, c) }}</a>{% else %}{{ cell(row, c) }}{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>{% endif %}""",
+{% elif props.display == 'cards' %}{% if filter_col %}<div{{ attrs }} class="g-filterable {{ props.css_class }}">{{ filterbar() }}<div class="g-columns g-cols-{{ props.per_row }} g-gap-m g-valign-stretch">{% else %}<div{{ attrs }} class="g-columns g-cols-{{ props.per_row }} g-gap-m g-valign-stretch {{ props.css_class }}">{% endif %}{% for row in rows %}<div class="g-col"{{ fval(row) }}><article class="g-card">{% set image = card_image(row) %}{% if image %}<img class="g-card-image{% if props.image_shape in ('square', 'portrait', 'round', 'full') %} g-card-image-{{ props.image_shape }}{% endif %}" src="{{ media_url(image) }}" alt="" loading="lazy">{% endif %}<div class="g-card-body">{% if title_col %}<h3>{% if props.link_rows and row._url %}<a href="{{ row._url }}">{{ row[title_col.key] }}</a>{% else %}{{ row[title_col.key] }}{% endif %}</h3>{% endif %}{% for c in detail_cols %}{% if row[c.key] is not none and row[c.key] != '' %}<p><span class="g-label">{{ c.label }}</span> {{ cell(row, c) }}</p>{% endif %}{% endfor %}</div></article></div>{% endfor %}</div>{% if filter_col %}""" + _FILTER_JS + """</div>{% endif %}
+{% elif props.display == 'list' %}{% if filter_col %}<div{{ attrs }} class="g-filterable {{ props.css_class }}">{{ filterbar() }}<ul class="g-list">{% else %}<ul{{ attrs }} class="g-list {{ props.css_class }}">{% endif %}{% for row in rows %}<li{{ fval(row) }}>{% if title_col %}{% if props.link_rows and row._url %}<a href="{{ row._url }}">{{ row[title_col.key] }}</a>{% else %}<strong>{{ row[title_col.key] }}</strong>{% endif %}{% endif %}{% for c in detail_cols %}{% if row[c.key] is not none and row[c.key] != '' %} <span class="g-list-meta">{{ cell(row, c) }}</span>{% endif %}{% endfor %}</li>{% endfor %}</ul>{% if filter_col %}""" + _FILTER_JS + """</div>{% endif %}
+{% else %}{% if filter_col %}<div{{ attrs }} class="g-filterable {{ props.css_class }}">{{ filterbar() }}<div class="g-table-wrap">{% else %}<div{{ attrs }} class="g-table-wrap {{ props.css_class }}">{% endif %}<table class="g-table"><thead><tr>{% for c in columns %}<th>{{ c.label }}</th>{% endfor %}</tr></thead><tbody>{% for row in rows %}<tr{{ fval(row) }}>{% for c in columns %}<td>{% if loop.first and props.link_rows and row._url %}<a href="{{ row._url }}">{{ cell(row, c) }}</a>{% else %}{{ cell(row, c) }}{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>{% if filter_col %}""" + _FILTER_JS + """</div>{% endif %}{% endif %}""",
     ),
     BlockType(
         "nav", "Navigation", category="Dynamic", icon="nav",

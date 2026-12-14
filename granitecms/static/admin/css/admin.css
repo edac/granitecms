@@ -377,6 +377,12 @@ dialog.palette[open] { display: flex; }
 .dgrid tr:hover .gutter .num { display: none; }
 .dgrid tr.is-selected td { background: var(--accent-soft); }
 .dgrid .thumb { height: 26px; border-radius: 4px; vertical-align: middle; margin-right: 6px; }
+.media-list { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.media-list-item { position: relative; width: 64px; height: 64px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface-2) center/cover no-repeat; }
+.media-list-lg .media-list-item { width: 104px; height: 104px; }
+.media-list-item button { position: absolute; top: 3px; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: rgba(0, 0, 0, .62); color: #fff; font-size: 14px; line-height: 20px; cursor: pointer; }
+.media-list-remove { right: 3px; }
+.media-list-move { left: 3px; }
 .grid-foot { flex: none; display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 14px; border-top: 1px solid var(--border); background: var(--surface); color: var(--text-2); font-size: 12.5px; }
 .schema-row { display: grid; grid-template-columns: 20px minmax(0, 1.3fr) minmax(0, 1fr) 130px 84px 30px; gap: 8px; align-items: center; padding: 6px 0; }
 .schema-row .grip { color: var(--text-3); cursor: grab; }

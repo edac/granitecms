@@ -57,7 +57,8 @@
                   <div class="cell">
                     <template x-if="c.type === 'boolean'"><input type="checkbox" :checked="!!row.data[c.key]" :disabled="!canEdit" @change="commit(row, c, $event.target.checked)" :aria-label="c.label"></template>
                     <template x-if="c.type === 'media' && row.data[c.key]"><img class="thumb" :src="Granite.mediaUrl(row.data[c.key])" alt=""></template>
-                    <template x-if="c.type !== 'boolean'"><span x-text="display(row.data[c.key])"></span></template>
+                    <template x-if="c.type === 'gallery'"><span><template x-for="(name, gi) in galleryOf(row, c).slice(0, 5)" :key="gi + name"><img class="thumb" :src="Granite.mediaUrl(name)" alt=""></template><span class="faint" x-show="galleryOf(row, c).length" x-text="galleryOf(row, c).length + (galleryOf(row, c).length === 1 ? ' image' : ' images')"></span></span></template>
+                    <template x-if="c.type !== 'boolean' && c.type !== 'gallery'"><span x-text="display(row.data[c.key])"></span></template>
                   </div>
                 </template>
                 <template x-if="isEditing(row, c)">
@@ -90,6 +91,23 @@
       </div>
     </template>
   </div>
+
+  <dialog class="modal" x-ref="gallery" @close="gallery.row = null">
+    <div class="modal-head"><h2 x-text="gallery.label"></h2><span class="spacer"></span><button class="btn btn-ghost btn-icon btn-sm" @click="$refs.gallery.close()" aria-label="Close">{{ icon('x') }}</button></div>
+    <div class="modal-body">
+      <p class="muted small" x-show="!gallery.items.length">No images yet. The first image is the one shown on cards.</p>
+      <div class="media-list media-list-lg">
+        <template x-for="(name, i) in gallery.items" :key="i + ':' + name">
+          <div class="media-list-item" :style="`background-image:url('${Granite.mediaUrl(name)}')`" :title="name">
+            <button type="button" class="media-list-move" x-show="i > 0" @click="gallery.items.splice(i - 1, 0, gallery.items.splice(i, 1)[0])" title="Move earlier" aria-label="Move earlier">‹</button>
+            <button type="button" class="media-list-remove" @click="gallery.items.splice(i, 1)" title="Remove" aria-label="Remove">×</button>
+          </div>
+        </template>
+      </div>
+      <button class="btn btn-sm" @click="galleryAdd()">{{ icon('plus') }}Add image</button>
+    </div>
+    <div class="modal-foot"><button class="btn" @click="$refs.gallery.close()">Cancel</button><button class="btn btn-primary" @click="gallerySave()">Save images</button></div>
+  </dialog>
 
   <dialog class="modal modal-lg" x-ref="schema">
     <div class="modal-head"><h2>Table and columns</h2><span class="spacer"></span><button class="btn btn-ghost btn-icon btn-sm" @click="$refs.schema.close()" aria-label="Close">{{ icon('x') }}</button></div>

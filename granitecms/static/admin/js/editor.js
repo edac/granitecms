@@ -202,6 +202,18 @@ document.addEventListener('alpine:init', () => {
       this.touch();
       if (this.typeOf(this.selected).summary_key === key) this.scheduleOutline();
     },
+    listOf(field) { const value = this.val(field); return Array.isArray(value) ? value : []; },
+    async addToList(field) {
+      const item = await G.pickMedia({ images: true });
+      if (item) this.setProp(field.key, [...this.listOf(field), item.filename]);
+    },
+    removeFromList(field, index) { this.setProp(field.key, this.listOf(field).filter((_, i) => i !== index)); },
+    moveInList(field, index, step) {
+      const list = [...this.listOf(field)], to = index + step;
+      if (to < 0 || to >= list.length) return;
+      list.splice(to, 0, list.splice(index, 1)[0]);
+      this.setProp(field.key, list);
+    },
     async chooseMedia(key) {
       const item = await G.pickMedia({ images: true });
       if (!item) return;

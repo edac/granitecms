@@ -3,6 +3,19 @@
 Versions follow [semantic versioning](https://semver.org). Entries marked **Breaking**
 need action when upgrading.
 
+## 0.4.0 (2026-12-14)
+
+### Added
+- Data list cards: a "Card image shape" setting (wide, square, portrait, round, or the whole
+  image uncropped), so photos of people are not cut off.
+- "Image gallery" column type for data tables: several images per row, edited in the grid.
+  In CSV files the names are separated by commas.
+- Gallery block: a grid of images that open large when clicked. It shows hand-picked images,
+  or a row's gallery column on a page bound to a data table.
+- Data list: "Filter buttons for visitors", which lets visitors narrow cards, lists and
+  tables to one value of a column (for example a project category).
+- Data list cards use the first image of a gallery column when the row has no image column.
+
 ## 0.3.0 (2026-12-14)
 
 ### Added

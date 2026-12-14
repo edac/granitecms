@@ -11,6 +11,7 @@ COLUMN_TYPES = [
     ("email", "Email"),
     ("select", "Select"),
     ("media", "Media"),
+    ("gallery", "Image gallery"),
 ]
 
 

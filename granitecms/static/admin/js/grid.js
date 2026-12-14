@@ -11,7 +11,7 @@ document.addEventListener('alpine:init', () => {
     table: state.table, columns: state.columns, rows: state.rows, urls: state.urls,
     columnTypes: state.column_types, canEdit: state.can_edit,
     query: '', sort: { key: null, dir: 'asc' }, page: 1, pageSize: 100, selected: [],
-    editing: null, saving: false, draft: { name: '', slug: '', description: '', columns: [] },
+    editing: null, saving: false, gallery: { row: null, column: null, label: '', items: [] }, draft: { name: '', slug: '', description: '', columns: [] },
     keyOf,
 
     init() {
@@ -85,6 +85,7 @@ document.addEventListener('alpine:init', () => {
     isEditing(row, column) { return !!this.editing && this.editing.rowId === row.id && this.editing.key === column.key; },
     startEdit(row, column, initial) {
       if (!this.canEdit || column.type === 'boolean') return;
+      if (column.type === 'gallery') return this.openGallery(row, column);
       if (column.type === 'media' && initial === undefined) return this.pickMedia(row, column);
       const current = row.data[column.key];
       this.editing = { rowId: row.id, key: column.key, value: initial !== undefined ? initial : (current == null ? '' : String(current)) };
@@ -114,6 +115,28 @@ document.addEventListener('alpine:init', () => {
       const item = await G.pickMedia({});
       if (item) this.commit(row, column, item.filename);
     },
+    galleryOf(row, column) { const value = row.data[column.key]; return Array.isArray(value) ? value : []; },
+    openGallery(row, column) {
+      this.gallery = { row, column, label: column.label, items: [...this.galleryOf(row, column)] };
+      this.$refs.gallery.showModal();
+    },
+    async galleryAdd() {
+      const item = await G.pickMedia({ images: true });
+      if (item) this.gallery.items.push(item.filename);
+    },
+    async gallerySave() {
+      const { row, column, items } = this.gallery;
+      this.$refs.gallery.close();
+      if (!row) return;
+      const before = row.data[column.key];
+      try {
+        const data = await G.api(this.urls.row.replace(/0$/, row.id), { method: 'PATCH', body: { data: { [column.key]: [...items] } } });
+        row.data = data.row.data;
+      } catch (error) {
+        G.toast(error.message, 'error');
+        row.data = { ...row.data, [column.key]: before };
+      }
+    },
     focusCell(r, c) {
       this.$nextTick(() => {
         const cell = this.bodyEl.querySelector(`td[data-r="${r}"][data-c="${c}"]`);
@@ -138,7 +161,7 @@ document.addEventListener('alpine:init', () => {
         event.preventDefault();
         this.commit(row, column, '');
       } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey
-                 && !['boolean', 'media', 'select', 'date'].includes(column.type)) {
+                 && !['boolean', 'media', 'gallery', 'select', 'date'].includes(column.type)) {
         event.preventDefault();
         this.startEdit(row, column, event.key);
       }
@@ -154,7 +177,7 @@ document.addEventListener('alpine:init', () => {
         this.page = Math.ceil(this.rows.length / this.pageSize);
         this.$nextTick(() => {
           this.wrapEl.scrollTop = this.wrapEl.scrollHeight;
-          if (this.columns.length && this.columns[0].type !== 'boolean' && this.columns[0].type !== 'media') {
+          if (this.columns.length && !['boolean', 'media', 'gallery'].includes(this.columns[0].type)) {
             this.startEdit(data.row, this.columns[0]);
           }
         });

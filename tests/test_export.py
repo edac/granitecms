@@ -197,3 +197,27 @@ def test_hero_background_image_is_exported_with_working_link(app):
     out = Path(job.output_dir)
     assert (out / "media/hills.png").is_file()
     assert "url('../media/hills.png')" in (out / "about/index.html").read_text()
+
+
+def test_gallery_images_are_exported(app):
+    from granitecms.models import DataTable
+    for name in ("one.png", "two.png", "spare.png"):
+        (Path(app.config["MEDIA_DIR"]) / name).write_bytes(b"png")
+        db.session.add(Media(filename=name, original_name=name, mime="image/png", size=3))
+    team = DataTable.query.filter_by(slug="team").one()
+    team.columns = [*team.columns, {"key": "shots", "label": "Shots", "type": "gallery", "required": False, "options": []}]
+    team.rows[0].data = {**team.rows[0].data, "shots": ["one.png", "two.png"]}
+    member = Page.query.filter_by(slug="member").one()
+    member.blocks = [{"id": "g", "type": "gallery", "props": {"column": "shots"}}]
+    member.publish()
+    set_setting("export_media", "referenced")
+    set_setting("link_style", "relative")
+    db.session.commit()
+    job = run(app)
+    assert job.status == "done" and job.warning_count == 0, job.log
+    out = Path(job.output_dir)
+    assert (out / "media/one.png").is_file() and (out / "media/two.png").is_file()
+    assert not (out / "media/spare.png").exists()
+    html = (out / "team/avery-stone/index.html").read_text()
+    assert 'href="../../media/one.png"' in html and 'src="../../media/two.png"' in html
+    assert json.loads((out / "data/team.json").read_text())[0]["shots"] == ["one.png", "two.png"]

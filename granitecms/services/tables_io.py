@@ -17,15 +17,36 @@ class ImportError_(ValueError):
     pass
 
 
+def gallery_list(value):
+    """A gallery value as a list of file names. Accepts a list, a JSON list, or names
+    separated by commas, new lines or "|" (as a CSV cell would hold them)."""
+    if isinstance(value, str):
+        text = value.strip()
+        if text.startswith("["):
+            try:
+                value = json.loads(text)
+            except ValueError:
+                value = None
+        if not isinstance(value, list):
+            value = re.split(r"[\n,|]+", text)
+    if not isinstance(value, (list, tuple)):
+        return []
+    return [name for name in (str(item).strip() for item in value if item is not None) if name]
+
+
 def coerce(column, value):
     """Convert ``value`` to the column's type. Raises ValueError with a readable reason."""
     kind = column.get("type", "text")
+    if kind == "gallery":
+        value = gallery_list(value) or None
     if isinstance(value, str):
         value = value.strip() if kind != "longtext" else value
     if value is None or value == "":
         if column.get("required"):
             raise ValueError(f"{column['label']} is required")
         return False if kind == "boolean" else None
+    if kind == "gallery":
+        return value
     if kind == "number":
         if isinstance(value, bool):
             raise ValueError(f"{column['label']} must be a number")
@@ -187,4 +208,6 @@ def _plain(value):
         return "true" if value else "false"
     if isinstance(value, (datetime, date)):
         return value.isoformat()
+    if isinstance(value, list):
+        return ", ".join(str(item) for item in value)
     return value
