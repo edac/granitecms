@@ -181,3 +181,19 @@ def test_exported_stylesheet_link_changes_when_the_css_does(app):
     assert job.status == "done" and job.warning_count == 0
     assert f"theme.css?v={first}" not in (out / "index.html").read_text()
     assert "theme.css?v=" in (out / "team" / "index.html").read_text()
+
+
+def test_hero_background_image_is_exported_with_working_link(app):
+    (Path(app.config["MEDIA_DIR"]) / "hills.png").write_bytes(b"png")
+    db.session.add(Media(filename="hills.png", original_name="hills.png", mime="image/png", size=3))
+    page = Page.query.filter_by(path="/about/").one()
+    page.blocks = [{"id": "h", "type": "hero", "props": {"title": "Hills", "background_image": "hills.png"}}]
+    page.publish()
+    set_setting("export_media", "referenced")
+    set_setting("link_style", "relative")
+    db.session.commit()
+    job = run(app)
+    assert job.status == "done" and job.warning_count == 0, job.log
+    out = Path(job.output_dir)
+    assert (out / "media/hills.png").is_file()
+    assert "url('../media/hills.png')" in (out / "about/index.html").read_text()

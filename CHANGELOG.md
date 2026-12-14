@@ -3,6 +3,15 @@
 Versions follow [semantic versioning](https://semver.org). Entries marked **Breaking**
 need action when upgrading.
 
+## 0.3.0 (2026-12-14)
+
+### Added
+- Hero block: optional background image, with a setting to darken it so the text stays readable.
+
+### Changed
+- `install.sh` says so when setup options are given on a machine that is already set up,
+  instead of ignoring them silently.
+
 ## 0.2.0 (2026-12-14)
 
 ### Added

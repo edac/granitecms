@@ -178,3 +178,28 @@ def test_google_fonts_used_by_the_theme_are_loaded(app):
     assert ('href="https://fonts.googleapis.com/css2?family=Lobster&amp;family=Open+Sans:ital,wght@'
             '0,400;0,500;0,600;0,700;0,800;1,400;1,500;1,600;1,700;1,800&amp;display=swap"') in html
     assert html.index("fonts.googleapis.com/css2") < html.index("/assets/theme.css")
+
+
+def _hero(app, **props):
+    home = Page.query.filter_by(path="/").one()
+    blocks = [dict(b) for b in home.blocks]
+    hero = next(b for b in blocks if b["type"] == "hero")
+    hero["props"] = {**hero["props"], **props}
+    home.blocks = blocks
+    db.session.commit()
+    html, renderer = render("/", preview=True)
+    assert renderer.errors == []
+    return re.search(r"<section[^>]*g-hero[^>]*>", html).group(0)
+
+
+def test_hero_background_image(app):
+    plain = _hero(app)
+    assert "background-image" not in plain and "g-hero-dark" not in plain and "g-hero-bg-image" not in plain
+
+    tag = _hero(app, background_image="/media/hills.jpg")  # an older block without the darken setting
+    assert "g-hero-bg-image" in tag and "g-hero-dark" in tag
+    assert "linear-gradient(rgba(0,0,0,0.45),rgba(0,0,0,0.45)),url(" in tag and "hills.jpg" in tag
+
+    tag = _hero(app, background_image="/media/hills.jpg", overlay="none", text_color="#102030")
+    assert "linear-gradient" not in tag and "g-hero-dark" not in tag
+    assert "hills.jpg" in tag and "color:#102030" in tag

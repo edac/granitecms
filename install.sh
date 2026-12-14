@@ -38,7 +38,11 @@ EXISTING=0
 if [ "$EXISTING" -eq 1 ] && [ "$SETUP" -eq 1 ]; then
     # Back up with the version that is running, before anything is replaced.
     "$PREFIX/bin/granitecms" upgrade --package "$PACKAGE"
-    exit $?
+    if [ $# -gt 0 ]; then
+        echo "Note: GraniteCMS was already set up here, so this run only updated it and the" >&2
+        echo "setup options ($*) were not used. To apply them: sudo granitecms setup $*" >&2
+    fi
+    exit 0
 fi
 
 echo "Installing GraniteCMS into $PREFIX"

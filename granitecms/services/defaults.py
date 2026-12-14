@@ -82,6 +82,8 @@ code,pre{font-family:var(--font-mono,monospace);font-size:.92em}
 .g-lead{font-size:1.2em;color:var(--color-muted,#5b6475);max-width:60ch}
 .g-hero[style*="color:"] .g-lead{color:inherit;opacity:.85}
 .g-hero-center .g-lead{margin-inline:auto}
+.g-hero-bg-image{background-size:cover;background-position:center;background-repeat:no-repeat}
+.g-hero-dark{color:#fff}.g-hero-dark .g-lead{color:inherit;opacity:.9}.g-hero-dark .g-eyebrow{color:inherit;opacity:.85}
 .g-hero-actions{display:flex;gap:.75em;flex-wrap:wrap;margin:1.6em 0 0}
 .g-hero-center .g-hero-actions{justify-content:center}
 @media (max-width:800px){.g-hero-with-image .g-hero-inner{grid-template-columns:1fr}}
