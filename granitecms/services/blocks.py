@@ -11,8 +11,10 @@ editor hooks for the root element), ``children`` (rendered child HTML) and
 """
 import re
 from dataclasses import dataclass, field
+from urllib.parse import quote
 
 from ..models import Component
+from . import social
 from .tables_io import gallery_list
 
 FIELD_TYPES = [
@@ -142,6 +144,65 @@ def _prepare_gallery(props, renderer, ctx):
     return {"images": images or gallery_list(props.get("images"))}
 
 
+_EMAIL = re.compile(r"^[^@\s/:]+@[^@\s/:]+\.[^@\s/:]+$")
+
+
+def _social_url(value):
+    """A safe address for a profile link: http(s) only, or an email address."""
+    value = str(value or "").strip()
+    if not value:
+        return ""
+    if value.lower().startswith("mailto:"):
+        value = value[7:]
+    if _EMAIL.match(value):
+        return "mailto:" + value
+    if re.match(r"^https?://", value, re.I):
+        return value
+    if re.match(r"^[a-z][a-z0-9+.-]*:", value, re.I) or value.startswith("/"):
+        return ""
+    return "https://" + value
+
+
+def _prepare_social(props, renderer, ctx):
+    links = []
+    for key, label in social.NETWORKS + [("email", "Email")]:
+        url = _social_url(props.get(key))
+        if url:
+            links.append({"key": key, "label": label, "url": url, "icon": social.icon(key),
+                          "external": not url.startswith("mailto:")})
+    return {"links": links}
+
+
+# Where each network accepts a link to share. URL and TITLE are filled in.
+SHARE_TARGETS = [
+    ("facebook", "Facebook", "https://www.facebook.com/sharer/sharer.php?u=__URL__"),
+    ("x", "X", "https://x.com/intent/post?url=__URL__&text=__TITLE__"),
+    ("linkedin", "LinkedIn", "https://www.linkedin.com/sharing/share-offsite/?url=__URL__"),
+    ("bluesky", "Bluesky", "https://bsky.app/intent/compose?text=__TITLE__%20__URL__"),
+    ("threads", "Threads", "https://www.threads.net/intent/post?text=__TITLE__%20__URL__"),
+    ("whatsapp", "WhatsApp", "https://wa.me/?text=__TITLE__%20__URL__"),
+    ("email", "Email", "mailto:?subject=__TITLE__&body=__URL__"),
+]
+SHARE_DEFAULT = ("facebook", "x", "linkedin", "email")
+
+
+def _prepare_share(props, renderer, ctx):
+    page, base = ctx.get("page"), (getattr(ctx.get("site"), "base_url", "") or "").rstrip("/")
+    # With a site address in Settings the links are complete in the HTML; without
+    # one the visitor's browser fills in the address of the page it is showing.
+    url = base + page.url if base and page is not None else ""
+    title = str(getattr(page, "seo_title", "") or getattr(page, "title", "") or "")
+    links = []
+    for key, label, pattern in SHARE_TARGETS:
+        if not props.get(key):
+            continue
+        href = pattern.replace("__URL__", quote(url, safe="")).replace("__TITLE__", quote(title, safe="")) if url else "#"
+        links.append({"key": key, "label": label, "url": href, "pattern": pattern, "icon": social.icon(key),
+                      "external": key != "email",
+                      "title": "Share by email" if key == "email" else "Share on " + label})
+    return {"links": links, "share_url": url, "copy_icon": social.icon("link")}
+
+
 def _sort_key(value):
     if isinstance(value, bool):
         return (0, int(value), "")
@@ -167,6 +228,9 @@ _CELL = """{% macro cell(row, c) -%}
 
 _FILTER_JS = """<script>(function(){if(window.gFilterReady)return;window.gFilterReady=1;document.addEventListener('click',function(e){var b=e.target.closest('[data-g-filter]');if(!b)return;var box=b.closest('.g-filterable');if(!box)return;var v=b.getAttribute('data-g-filter');box.querySelectorAll('[data-g-filter]').forEach(function(x){var on=x===b;x.classList.toggle('is-active',on);x.setAttribute('aria-pressed',on?'true':'false');});box.querySelectorAll('[data-g-value]').forEach(function(c){c.hidden=v!==''&&c.getAttribute('data-g-value')!==v;});});})();</script>"""
 _SLIDES_JS = """<script>(function(box){var s=box.querySelectorAll('.g-slide'),d=box.querySelectorAll('.g-slides-dot'),i=0,t,ms=1000*parseFloat(box.getAttribute('data-g-slides')||0);if(s.length<2)return;function go(n){s[i].classList.remove('is-active');if(d[i])d[i].classList.remove('is-active');i=(n+s.length)%s.length;s[i].classList.add('is-active');if(d[i])d[i].classList.add('is-active');}function stop(){clearInterval(t);}function play(){stop();if(ms>0&&!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches))t=setInterval(function(){go(i+1);},ms);}box.addEventListener('click',function(e){var b=e.target.closest('[data-g-slide]');if(!b)return;var v=b.getAttribute('data-g-slide');go(v==='prev'?i-1:v==='next'?i+1:parseInt(v,10));play();});box.addEventListener('mouseenter',stop);box.addEventListener('mouseleave',play);box.addEventListener('focusin',stop);box.addEventListener('focusout',play);play();})(document.currentScript.parentNode);</script>"""
+_SHARE_JS = """<script>(function(){if(window.gShareReady)return;window.gShareReady=1;document.addEventListener('click',function(e){var a=e.target.closest('[data-g-share]');if(!a)return;var u=a.getAttribute('data-g-url')||location.href.split('#')[0];if(a.getAttribute('data-g-share')==='copy'){e.preventDefault();var n=a.querySelector('.g-social-name'),was=n.textContent,done=function(){n.textContent='Link copied';a.classList.add('is-done');setTimeout(function(){n.textContent=was;a.classList.remove('is-done');},2000);};if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(u).then(done,function(){window.prompt('Copy this link',u);});else window.prompt('Copy this link',u);return;}var p=a.getAttribute('data-g-pattern');if(p)a.href=p.replace('__URL__',encodeURIComponent(u)).replace('__TITLE__',encodeURIComponent(document.title));});})();</script>"""
+_SOCIAL_CLASSES = """g-social g-social-{{ props.shape or 'plain' }} g-social-{{ props.size or 'm' }} g-social-color-{{ props.color or 'text' }}{% if props.align %} g-align-{{ props.align }}{% endif %} {{ props.css_class }}"""
+_SOCIAL_NAME = """<span class="g-social-name{% if not props.names %} g-social-hidden{% endif %}">"""
 _LIGHTBOX_JS = """<script>(function(){if(window.gLightboxReady)return;window.gLightboxReady=1;var d,img,list=[],at=0;function show(i){at=(i+list.length)%list.length;img.src=list[at].href;}function build(){d=document.createElement('dialog');d.className='g-lightbox';d.innerHTML='<button type="button" class="g-lightbox-prev" aria-label="Previous image">&#8249;</button><img alt=""><button type="button" class="g-lightbox-next" aria-label="Next image">&#8250;</button><button type="button" class="g-lightbox-close" aria-label="Close">&#215;</button>';img=d.querySelector('img');document.body.appendChild(d);d.addEventListener('click',function(e){var c=e.target.className||'';if(c==='g-lightbox-prev')show(at-1);else if(c==='g-lightbox-next')show(at+1);else if(e.target!==img)d.close();});d.addEventListener('keydown',function(e){if(e.key==='ArrowLeft')show(at-1);if(e.key==='ArrowRight')show(at+1);});}document.addEventListener('click',function(e){var a=e.target.closest('[data-g-lightbox] a');if(!a||!window.HTMLDialogElement||e.ctrlKey||e.metaKey||e.shiftKey)return;e.preventDefault();if(!d)build();list=Array.prototype.slice.call(a.closest('[data-g-lightbox]').querySelectorAll('a'));d.classList.toggle('g-lightbox-single',list.length<2);show(list.indexOf(a));d.showModal();});})();</script>"""
 
 BUILTIN = [
@@ -277,6 +341,44 @@ BUILTIN = [
             {"key": "lightbox", "label": "Open images large when clicked", "type": "boolean", "default": True},
         ],
         template="""{% if images %}<div{{ attrs }} class="g-gallery g-gallery-{{ props.per_row }} g-gallery-{{ props.shape }} {{ props.css_class }}"{% if props.lightbox %} data-g-lightbox{% endif %}>{% for image in images %}<a class="g-gallery-item" href="{{ media_url(image) }}"><img src="{{ media_url(image) }}" alt="" loading="lazy"></a>{% endfor %}{% if props.lightbox %}""" + _LIGHTBOX_JS + """{% endif %}</div>{% elif preview %}<div{{ attrs }} class="g-placeholder">Add images to the gallery</div>{% endif %}""",
+    ),
+    BlockType(
+        "social", "Social links", icon="link", category="Social", prepare=_prepare_social,
+        description="Icons that link to your organisation's social media profiles.",
+        fields=[
+            *[{"key": key, "label": label, "type": "text", "placeholder": "https://…"}
+              for key, label in social.NETWORKS],
+            {"key": "email", "label": "Email", "type": "text", "help": "An email address, for example info@example.org."},
+            {"key": "names", "label": "Show names beside the icons", "type": "boolean"},
+            {"key": "shape", "label": "Icon style", "type": "select", "default": "plain",
+             "options": _opts(("plain", "Icon only"), ("circle", "In a circle"), ("square", "In a rounded square"))},
+            {"key": "color", "label": "Colour", "type": "select", "default": "text",
+             "options": _opts(("text", "Text colour"), ("primary", "Theme primary colour"), ("muted", "Muted"))},
+            {"key": "size", "label": "Size", "type": "select", "default": "m",
+             "options": _opts(("s", "Small"), ("m", "Medium"), ("l", "Large"))},
+            {"key": "align", "label": "Align", "type": "select", "default": "", "options": [{"value": "", "label": "Inherit"}] + ALIGN},
+            {"key": "new_tab", "label": "Open in a new tab", "type": "boolean", "default": True},
+        ],
+        template="""{% if links %}<ul{{ attrs }} class='""" + _SOCIAL_CLASSES + """'>{% for l in links %}<li><a class="g-social-link g-social-{{ l.key }}" href="{{ l.url }}"{% if props.new_tab and l.external %} target="_blank"{% endif %}{% if l.external %} rel="noopener noreferrer me"{% endif %}>{{ l.icon }}""" + _SOCIAL_NAME + """{{ l.label }}</span></a></li>{% endfor %}</ul>{% elif preview %}<div{{ attrs }} class="g-placeholder">Add the address of at least one profile</div>{% endif %}""",
+    ),
+    BlockType(
+        "share", "Share buttons", icon="external", category="Social", summary_key="label", prepare=_prepare_share,
+        description="Buttons that let visitors share the page they are reading.",
+        fields=[
+            {"key": "label", "label": "Label", "type": "text", "default": "Share"},
+            *[{"key": key, "label": label, "type": "boolean", "default": key in SHARE_DEFAULT}
+              for key, label, _ in SHARE_TARGETS],
+            {"key": "copy_link", "label": "Copy link", "type": "boolean", "default": True},
+            {"key": "names", "label": "Show names beside the icons", "type": "boolean"},
+            {"key": "shape", "label": "Icon style", "type": "select", "default": "plain",
+             "options": _opts(("plain", "Icon only"), ("circle", "In a circle"), ("square", "In a rounded square"))},
+            {"key": "color", "label": "Colour", "type": "select", "default": "text",
+             "options": _opts(("text", "Text colour"), ("primary", "Theme primary colour"), ("muted", "Muted"))},
+            {"key": "size", "label": "Size", "type": "select", "default": "m",
+             "options": _opts(("s", "Small"), ("m", "Medium"), ("l", "Large"))},
+            {"key": "align", "label": "Align", "type": "select", "default": "", "options": [{"value": "", "label": "Inherit"}] + ALIGN},
+        ],
+        template="""{% if links or props.copy_link %}<div{{ attrs }} class="g-share{% if props.align %} g-align-{{ props.align }}{% endif %} {{ props.css_class }}">{% if props.label %}<span class="g-share-label">{{ props.label }}</span>{% endif %}<ul class='""" + _SOCIAL_CLASSES.replace("{% if props.align %} g-align-{{ props.align }}{% endif %} {{ props.css_class }}", "") + """'>{% for l in links %}<li><a class="g-social-link g-social-{{ l.key }}" href="{{ l.url }}" data-g-share="{{ l.key }}"{% if share_url %} data-g-url="{{ share_url }}"{% else %} data-g-pattern="{{ l.pattern }}"{% endif %}{% if l.external %} target="_blank" rel="noopener noreferrer"{% endif %} title="{{ l.title }}">{{ l.icon }}""" + _SOCIAL_NAME + """{% if props.names %}{{ l.label }}{% else %}{{ l.title }}{% endif %}</span></a></li>{% endfor %}{% if props.copy_link %}<li><button type="button" class="g-social-link g-social-copy" data-g-share="copy"{% if share_url %} data-g-url="{{ share_url }}"{% endif %} title="Copy link">{{ copy_icon }}""" + _SOCIAL_NAME + """Copy link</span></button></li>{% endif %}</ul>""" + _SHARE_JS + """</div>{% endif %}""",
     ),
     BlockType(
         "hero", "Hero", icon="hero", summary_key="title",

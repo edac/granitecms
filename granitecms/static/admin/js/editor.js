@@ -81,7 +81,7 @@ document.addEventListener('alpine:init', () => {
         if (q && !(t.label + ' ' + t.description).toLowerCase().includes(q)) return;
         (groups[t.category] = groups[t.category] || []).push(t);
       });
-      return ['Layout', 'Content', 'Dynamic', 'Components'].filter((n) => groups[n]).map((n) => ({ name: n, items: groups[n] }));
+      return ['Layout', 'Content', 'Social', 'Dynamic', 'Components'].filter((n) => groups[n]).map((n) => ({ name: n, items: groups[n] }));
     },
     tableBySlug(slug) { return this.tables.find((t) => t.slug === slug) || null; },
     typeOf(block) {

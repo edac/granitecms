@@ -3,6 +3,18 @@
 Versions follow [semantic versioning](https://semver.org). Entries marked **Breaking**
 need action when upgrading.
 
+## 0.6.0 (2026-12-15)
+
+### Added
+- Social links block: icons that link to the organisation's profiles (Facebook, Instagram,
+  X, LinkedIn, YouTube, TikTok, Bluesky, Mastodon, Threads, WhatsApp, Pinterest, GitHub)
+  and an email address. Icons can be plain, in a circle or in a rounded square, with or
+  without names.
+- Share buttons block: lets visitors share the page they are reading on Facebook, X,
+  LinkedIn, Bluesky, Threads or WhatsApp, send it by email, or copy its link. No code from
+  the networks is loaded, so visitors are not tracked. With a site address in Settings
+  the links work without JavaScript.
+
 ## 0.5.0 (2026-12-15)
 
 ### Added

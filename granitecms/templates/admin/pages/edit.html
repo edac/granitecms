@@ -12,7 +12,7 @@
 <template x-for="f in fields('{{ group }}')" :key="selected.id + ':' + f.key">
   <div class="field">
     <template x-if="f.type !== 'boolean'"><label x-text="f.label"></label></template>
-    <template x-if="f.type === 'text'"><input class="input" :value="val(f)" @input="setProp(f.key, $event.target.value)"></template>
+    <template x-if="f.type === 'text'"><input class="input" :value="val(f)" :placeholder="f.placeholder || ''" @input="setProp(f.key, $event.target.value)"></template>
     <template x-if="f.type === 'textarea'"><textarea class="textarea" rows="4" :value="val(f)" @input="setProp(f.key, $event.target.value)"></textarea></template>
     <template x-if="f.type === 'number'"><input class="input" type="number" :value="val(f)" @input="setProp(f.key, $event.target.value)"></template>
     <template x-if="f.type === 'boolean'"><label class="switch"><input type="checkbox" :checked="!!val(f)" @change="setProp(f.key, $event.target.checked)"><span class="track"></span><span x-text="f.label"></span></label></template>

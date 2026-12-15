@@ -323,3 +323,49 @@ def test_slideshow_display(app):
     db.session.commit()
     html, _ = render(listing.path)
     assert "g-slides-nav" not in html and "currentScript" not in html
+
+
+def _social_page(app, props, block="social"):
+    listing, _ = _projects(app)
+    listing.blocks = [{"id": "s", "type": block, "props": props}]
+    listing.publish()
+    db.session.commit()
+    html, renderer = render(listing.path)
+    assert renderer.errors == []
+    return html, listing
+
+
+def test_social_links_block(app):
+    html, _ = _social_page(app, {
+        "facebook": "https://facebook.com/example", "instagram": "instagram.com/example",
+        "x": "javascript:alert(1)", "youtube": "/local", "email": "info@example.org",
+        "shape": "circle", "new_tab": True})
+    assert re.findall(r'class="g-social-link g-social-(\w+)" href="([^"]+)"', html) == [
+        ("facebook", "https://facebook.com/example"), ("instagram", "https://instagram.com/example"),
+        ("email", "mailto:info@example.org")]
+    assert "javascript:" not in html
+    assert html.count('target="_blank"') == 2  # not the email link
+    assert "g-social-circle" in html and html.count("<svg") == 3
+    assert '<span class="g-social-name g-social-hidden">Facebook</span>' in html
+
+
+def test_social_links_block_empty_shows_nothing_on_the_site(app):
+    html, _ = _social_page(app, {})
+    assert "g-social" not in html
+
+
+def test_share_buttons_without_site_address_are_filled_in_by_the_browser(app):
+    html, _ = _social_page(app, {"label": "Share", "x": False, "linkedin": False}, "share")
+    assert re.findall(r'data-g-share="(\w+)"', html) == ["facebook", "email", "copy"]
+    assert 'data-g-pattern="https://www.facebook.com/sharer/sharer.php?u=__URL__"' in html
+    assert 'data-g-url="' not in html and "gShareReady" in html
+
+
+def test_share_buttons_with_site_address_are_complete_links(app):
+    from granitecms.models import set_setting
+    set_setting("base_url", "https://www.example.org")
+    html, listing = _social_page(app, {"facebook": False, "linkedin": False, "copy_link": False}, "share")
+    address = "https%3A%2F%2Fwww.example.org" + listing.path.replace("/", "%2F")
+    assert f'href="https://x.com/intent/post?url={address}&amp;text=' in html
+    assert f'body={address}"' in html
+    assert 'data-g-pattern="' not in html and "g-social-copy" not in html
