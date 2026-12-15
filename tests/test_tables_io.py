@@ -74,3 +74,13 @@ def test_gallery_values():
         assert "required" in str(exc)
     else:
         raise AssertionError("an empty required gallery was accepted")
+
+
+def test_formatted_text_values():
+    from granitecms.services.tables_io import coerce
+    column = {"key": "description", "label": "Description", "type": "richtext"}
+    assert coerce(column, "<h2>Brief</h2><p>We built it.</p>") == "<h2>Brief</h2><p>We built it.</p>"
+    # plain text (a CSV cell, or a former Long text value) becomes paragraphs, safely
+    assert coerce(column, "First line\n\nA < B & C") == "<p>First line</p><p>A &lt; B &amp; C</p>"
+    assert coerce(column, "<p></p>") is None and coerce(column, "<p><br></p>") is None
+    assert coerce(column, '<p><img src="/media/a.png"></p>') == '<p><img src="/media/a.png"></p>'

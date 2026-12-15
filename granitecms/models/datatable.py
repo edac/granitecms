@@ -4,6 +4,7 @@ from .mixins import TimestampMixin
 COLUMN_TYPES = [
     ("text", "Text"),
     ("longtext", "Long text"),
+    ("richtext", "Formatted text"),
     ("number", "Number"),
     ("boolean", "Yes / No"),
     ("date", "Date"),

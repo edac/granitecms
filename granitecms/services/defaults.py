@@ -106,6 +106,7 @@ code,pre{font-family:var(--font-mono,monospace);font-size:.92em}
 .g-table th,.g-table td{text-align:left;padding:.65em .85em;border-bottom:1px solid var(--color-border,#dde2ea);vertical-align:top}
 .g-table th{font-size:.8em;text-transform:uppercase;letter-spacing:.05em;color:var(--color-muted,#5b6475);border-bottom-width:2px}
 .g-table img{max-height:44px;border-radius:6px}
+.g-richtext img{margin:1.2em 0;border-radius:var(--radius,10px)}
 .g-filter{display:flex;flex-wrap:wrap;gap:.5em;margin-bottom:calc(var(--space,1rem)*1.5)}
 .g-filter-button{font:inherit;font-size:.92em;font-weight:600;padding:.4em 1.05em;border-radius:999px;border:1px solid var(--color-border,#dde2ea);background:transparent;color:inherit;cursor:pointer}
 .g-filter-button:hover{border-color:currentColor}

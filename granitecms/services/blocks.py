@@ -9,6 +9,7 @@ template rendered in the sandbox. Templates receive ``props``, ``attrs`` (id and
 editor hooks for the root element), ``children`` (rendered child HTML) and
 ``child_list`` (one entry per child), plus the normal page context.
 """
+import re
 from dataclasses import dataclass, field
 
 from ..models import Component
@@ -83,7 +84,8 @@ def _prepare_datalist(props, renderer, ctx):
     if limit > 0:
         rows = rows[:limit]
     wanted = [k.strip() for k in str(props.get("columns") or "").split(",") if k.strip()]
-    columns = [c for c in table.columns if not wanted or c["key"] in wanted]
+    # Formatted text is long: it is shown in a list only when its column is asked for by name.
+    columns = [c for c in table.columns if (c["key"] in wanted if wanted else c["type"] != "richtext")]
     if wanted:
         columns.sort(key=lambda c: wanted.index(c["key"]))
     items = []
@@ -118,6 +120,18 @@ def _prepare_datalist(props, renderer, ctx):
             "image_col": image_col, "card_image": card_image,
             "title_col": text_cols[0] if text_cols else None, "detail_cols": text_cols[1:],
             "filter_col": filter_col, "filter_values": filter_values}
+
+
+_BLOCK_TAG = r"(?:p|h[1-6]|ul|ol|blockquote|pre|div|figure|table)"
+_P_BEFORE_BLOCK = re.compile(rf"<p>\s*(?=<{_BLOCK_TAG}\b)", re.I)
+_P_AFTER_BLOCK = re.compile(rf"(</{_BLOCK_TAG}>)\s*</p>", re.I)
+
+
+def _prepare_richtext(props, renderer, ctx):
+    """A paragraph holding only "{{ row.description }}" would wrap that column's own
+    paragraphs and headings in a second <p>; drop the outer one."""
+    text = str(props.get("html") or "")
+    return {"rich": _P_AFTER_BLOCK.sub(r"\1", _P_BEFORE_BLOCK.sub("", text))}
 
 
 def _prepare_gallery(props, renderer, ctx):
@@ -217,9 +231,9 @@ BUILTIN = [
         template="""<{{ props.level or 'h2' }}{{ attrs }} class="g-heading {% if props.align %}g-align-{{ props.align }}{% endif %} {{ props.css_class }}">{{ props.text }}</{{ props.level or 'h2' }}>""",
     ),
     BlockType(
-        "richtext", "Rich text", icon="text", summary_key="html",
+        "richtext", "Rich text", icon="text", summary_key="html", prepare=_prepare_richtext,
         fields=[{"key": "html", "label": "Content", "type": "richtext", "default": "<p>Write something…</p>"}],
-        template="""<div{{ attrs }} class="g-richtext {{ props.css_class }}">{{ props.html|safe }}</div>""",
+        template="""<div{{ attrs }} class="g-richtext {{ props.css_class }}">{{ rich|safe }}</div>""",
     ),
     BlockType(
         "image", "Image", icon="image", summary_key="alt",

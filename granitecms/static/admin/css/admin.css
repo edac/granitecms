@@ -352,6 +352,8 @@ dialog.palette[open] { display: flex; }
 .rich .ql-toolbar.ql-snow { border: 1px solid var(--border-strong); border-radius: var(--radius-sm) var(--radius-sm) 0 0; background: var(--surface-2); padding: 5px; }
 .rich .ql-container.ql-snow { border: 1px solid var(--border-strong); border-top: 0; border-radius: 0 0 var(--radius-sm) var(--radius-sm); font: 14px/1.55 var(--font); }
 .rich .ql-editor { min-height: 150px; max-height: 420px; }
+.rich-tall.rich .ql-editor { min-height: 340px; max-height: min(60vh, 620px); }
+.rich .ql-editor img { max-width: 100%; height: auto; }
 [data-theme="dark"] .ql-snow .ql-stroke { stroke: var(--text-2); }
 [data-theme="dark"] .ql-snow .ql-fill { fill: var(--text-2); }
 [data-theme="dark"] .ql-snow .ql-picker { color: var(--text-2); }

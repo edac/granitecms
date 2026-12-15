@@ -207,6 +207,9 @@ class SiteRenderer:
             rows, seen = [], set()
             for record in table.rows:
                 row = {c["key"]: (record.data or {}).get(c["key"]) for c in table.columns}
+                for column in table.columns:  # formatted text is HTML: show it as such, not as code
+                    if column["type"] == "richtext" and isinstance(row[column["key"]], str):
+                        row[column["key"]] = Markup(row[column["key"]])
                 row["_id"] = record.id
                 base = slugify(row.get(collection.slug_column)) if collection and collection.slug_column else ""
                 row_slug = base or f"row-{record.id}"

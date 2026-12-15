@@ -279,3 +279,23 @@ def test_no_filter_buttons_without_a_choice(app):
     db.session.commit()
     html, _ = render(listing.path)
     assert "data-g-filter" not in html and "g-filterable" not in html
+
+
+def test_formatted_text_column_renders_as_html(app):
+    from granitecms.models import DataTable
+    team = DataTable.query.filter_by(slug="team").one()
+    team.columns = [*team.columns, {"key": "story", "label": "Story", "type": "richtext", "required": False, "options": []}]
+    for row in team.rows:
+        row.data = {**row.data, "story": '<h2>Background</h2><p>Joined <strong>early</strong>.</p><p><img src="/media/desk.png"></p>'}
+    member = Page.query.filter_by(slug="member").one()
+    member.blocks = [{"id": "r", "type": "richtext", "props": {"html": "<p>{{ row.story }}</p>"}}]
+    member.publish()
+    db.session.commit()
+    html, renderer = render("/team/avery-stone/")
+    assert renderer.errors == []
+    # shown as formatting, not as code, and without a paragraph wrapped around the headings
+    assert ('<div class="g-richtext "><h2>Background</h2><p>Joined <strong>early</strong>.</p>'
+            '<p><img src="/media/desk.png"></p></div>') in html
+    # too long for cards unless the column is asked for by name
+    listing, _ = render("/team/")
+    assert "Background" not in listing

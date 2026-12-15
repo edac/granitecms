@@ -124,8 +124,17 @@
     host.appendChild(mount);
     const quill = new Quill(mount, {
       theme: 'snow',
-      modules: { toolbar: [[{ header: [2, 3, 4, false] }], ['bold', 'italic', 'underline', 'link'],
-        [{ list: 'ordered' }, { list: 'bullet' }], ['blockquote', 'code-block'], ['clean']] },
+      modules: { toolbar: {
+        container: [[{ header: [2, 3, 4, false] }], ['bold', 'italic', 'underline', 'link'],
+          [{ list: 'ordered' }, { list: 'bullet' }], ['blockquote', 'code-block', 'image'], ['clean']],
+        handlers: { image: async () => {  // from the media library, not pasted in as data
+          const at = (quill.getSelection(true) || { index: quill.getLength() }).index;
+          const item = await G.pickMedia({ images: true });
+          if (!item) return;
+          quill.insertEmbed(at, 'image', G.mediaUrl(item.filename), 'user');
+          quill.setSelection(at + 1, 0, 'silent');
+        } },
+      } },
     });
     if (opts.value) quill.clipboard.dangerouslyPasteHTML(opts.value);
     quill.history.clear();

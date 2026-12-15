@@ -1,6 +1,7 @@
 {% extends "admin/base.html" %}
 {% from "admin/_macros.html" import icon, csrf, post_button %}
 {% block title %}{{ table.name }}{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='vendor/quill/quill.snow.css') }}">{% endblock %}
 {% block crumbs %}<a href="{{ url_for('tables.index') }}">Data tables</a>{{ icon('chevron-right') }}<span class="current">{{ table.name }}</span>{% endblock %}
 {% block main %}
 <div class="workspace" x-data="dataGrid(window.__state)">
@@ -58,7 +59,8 @@
                     <template x-if="c.type === 'boolean'"><input type="checkbox" :checked="!!row.data[c.key]" :disabled="!canEdit" @change="commit(row, c, $event.target.checked)" :aria-label="c.label"></template>
                     <template x-if="c.type === 'media' && row.data[c.key]"><img class="thumb" :src="Granite.mediaUrl(row.data[c.key])" alt=""></template>
                     <template x-if="c.type === 'gallery'"><span><template x-for="(name, gi) in galleryOf(row, c).slice(0, 5)" :key="gi + name"><img class="thumb" :src="Granite.mediaUrl(name)" alt=""></template><span class="faint" x-show="galleryOf(row, c).length" x-text="galleryOf(row, c).length + (galleryOf(row, c).length === 1 ? ' image' : ' images')"></span></span></template>
-                    <template x-if="c.type !== 'boolean' && c.type !== 'gallery'"><span x-text="display(row.data[c.key])"></span></template>
+                    <template x-if="c.type === 'richtext'"><span x-text="excerpt(row.data[c.key])"></span></template>
+                    <template x-if="c.type !== 'boolean' && c.type !== 'gallery' && c.type !== 'richtext'"><span x-text="display(row.data[c.key])"></span></template>
                   </div>
                 </template>
                 <template x-if="isEditing(row, c)">
@@ -109,6 +111,12 @@
     <div class="modal-foot"><button class="btn" @click="$refs.gallery.close()">Cancel</button><button class="btn btn-primary" @click="gallerySave()">Save images</button></div>
   </dialog>
 
+  <dialog class="modal modal-lg" x-ref="rich" @close="rich.row = null">
+    <div class="modal-head"><h2 x-text="rich.label"></h2><span class="spacer"></span><button class="btn btn-ghost btn-icon btn-sm" @click="$refs.rich.close()" aria-label="Close">{{ icon('x') }}</button></div>
+    <div class="modal-body"><div class="rich-tall" x-ref="richHost"></div></div>
+    <div class="modal-foot"><button class="btn" @click="$refs.rich.close()">Cancel</button><button class="btn btn-primary" @click="richSave()">Save text</button></div>
+  </dialog>
+
   <dialog class="modal modal-lg" x-ref="schema">
     <div class="modal-head"><h2>Table and columns</h2><span class="spacer"></span><button class="btn btn-ghost btn-icon btn-sm" @click="$refs.schema.close()" aria-label="Close">{{ icon('x') }}</button></div>
     <div class="modal-body">
@@ -140,5 +148,6 @@
 {% endblock %}
 {% block scripts %}
 <script>window.__state = {{ state|tojson }}; window.__state.can_edit = {{ current_user.can_edit|tojson }};</script>
+<script src="{{ url_for('static', filename='vendor/quill/quill.js') }}"></script>
 <script src="{{ url_for('static', filename='admin/js/grid.js') }}"></script>
 {% endblock %}

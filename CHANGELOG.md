@@ -3,6 +3,16 @@
 Versions follow [semantic versioning](https://semver.org). Entries marked **Breaking**
 need action when upgrading.
 
+## 0.5.0 (2026-12-15)
+
+### Added
+- "Formatted text" column type for data tables: headings, lists, links and images, written
+  in a full editor that opens from the grid. Use it on a row's page with a Rich text block
+  containing, for example, `{{ row.description }}`. Plain text put into such a column
+  (from a CSV file, or a former Long text column) becomes paragraphs.
+- The text editor has an image button that inserts an image from the media library. This
+  also applies to the Rich text block.
+
 ## 0.4.0 (2026-12-14)
 
 ### Added

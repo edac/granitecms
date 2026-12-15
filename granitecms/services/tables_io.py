@@ -1,5 +1,6 @@
 """Validation, import and export for user-defined data tables."""
 import csv
+import html
 import io
 import json
 import re
@@ -15,6 +16,21 @@ _NUMBER = re.compile(r"^-?\d+(\.\d+)?$")
 
 class ImportError_(ValueError):
     pass
+
+
+_TAG = re.compile(r"<[a-zA-Z/!][^>]*>")
+
+
+def rich_html(text):
+    """A formatted-text value as HTML. Plain text (typed into a CSV, or left over from a
+    Long text column) becomes one paragraph per line; an editor's empty document becomes ""."""
+    text = str(text).strip()
+    if not _TAG.search(text):
+        lines = [line.strip() for line in text.splitlines() if line.strip()]
+        return "".join(f"<p>{html.escape(line, quote=False)}</p>" for line in lines)
+    if "<img" not in text.lower() and not _TAG.sub("", text).replace("&nbsp;", " ").strip():
+        return ""
+    return text
 
 
 def gallery_list(value):
@@ -39,6 +55,8 @@ def coerce(column, value):
     kind = column.get("type", "text")
     if kind == "gallery":
         value = gallery_list(value) or None
+    if kind == "richtext" and value is not None and not isinstance(value, (dict, list)):
+        value = rich_html(value)
     if isinstance(value, str):
         value = value.strip() if kind != "longtext" else value
     if value is None or value == "":
