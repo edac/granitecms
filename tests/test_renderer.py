@@ -299,3 +299,27 @@ def test_formatted_text_column_renders_as_html(app):
     # too long for cards unless the column is asked for by name
     listing, _ = render("/team/")
     assert "Background" not in listing
+
+
+def test_slideshow_display(app):
+    listing, _ = _projects(app)
+    listing.blocks = [{"id": "d", "type": "datalist", "props": {
+        "table": "projects", "display": "slideshow", "columns": "name,category,images", "sort_by": "name",
+        "sort_dir": "desc", "limit": 2, "slide_seconds": "4"}}]
+    listing.publish()
+    db.session.commit()
+    html, renderer = render(listing.path)
+    assert renderer.errors == []
+    assert 'data-g-slides="4.0"' in html
+    assert re.findall(r'<article class="(g-slide[^"]*)"', html) == ["g-slide is-active", "g-slide g-slide-with-image"]
+    assert re.findall(r'<h3><a href="([^"]+)">([^<]+)</a></h3>', html) == [
+        (listing.path + "cedar/", "Cedar"), (listing.path + "birch/", "Birch")]
+    assert html.count('class="g-slides-dot') == 2 and html.count("Read more") == 2
+    assert 'src="/media/birch.jpg"' in html
+
+    listing.blocks[0]["props"]["limit"] = 1  # a single row needs no controls or script
+    listing.blocks = [dict(listing.blocks[0], props={**listing.blocks[0]["props"], "limit": 1})]
+    listing.publish()
+    db.session.commit()
+    html, _ = render(listing.path)
+    assert "g-slides-nav" not in html and "currentScript" not in html

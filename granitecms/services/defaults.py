@@ -107,6 +107,20 @@ code,pre{font-family:var(--font-mono,monospace);font-size:.92em}
 .g-table th{font-size:.8em;text-transform:uppercase;letter-spacing:.05em;color:var(--color-muted,#5b6475);border-bottom-width:2px}
 .g-table img{max-height:44px;border-radius:6px}
 .g-richtext img{margin:1.2em 0;border-radius:var(--radius,10px)}
+.g-slides{position:relative;display:grid;margin-bottom:1.1em;border:1px solid var(--color-border,#dde2ea);border-radius:var(--radius,10px);overflow:hidden;background:var(--color-bg,#fff)}
+.g-slide{grid-area:1/1;display:grid;grid-template-columns:minmax(0,1fr);opacity:0;visibility:hidden;transition:opacity .5s,visibility .5s}
+.g-slide.is-active{opacity:1;visibility:visible}
+.g-slide-with-image{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr)}
+.g-slide-image{width:100%;height:100%;min-height:260px;max-height:440px;object-fit:cover}
+.g-slide-body{align-self:center;padding:calc(var(--space,1rem)*2) calc(var(--space,1rem)*2.25) calc(var(--space,1rem)*3.4)}
+.g-slide-body h3{font-size:1.55rem;margin-bottom:.45em}.g-slide-body h3 a{color:inherit;text-decoration:none}
+.g-slide-text{color:var(--color-muted,#5b6475);margin-bottom:.6em}.g-slide-text>:last-child{margin-bottom:0}
+.g-slides-nav{position:absolute;right:14px;bottom:12px;display:flex;align-items:center;gap:7px}
+.g-slides-dot{width:10px;height:10px;padding:0;border:0;border-radius:50%;background:currentColor;opacity:.25;cursor:pointer}
+.g-slides-dot.is-active{opacity:.85}
+.g-slides-arrow{width:30px;height:30px;padding:0;border:1px solid var(--color-border,#dde2ea);border-radius:50%;background:var(--color-bg,#fff);color:inherit;font-size:1.25rem;line-height:1;cursor:pointer}
+@media (max-width:800px){.g-slide-with-image{grid-template-columns:minmax(0,1fr)}.g-slide-image{min-height:0;max-height:240px}}
+@media (prefers-reduced-motion:reduce){.g-slide{transition:none}}
 .g-filter{display:flex;flex-wrap:wrap;gap:.5em;margin-bottom:calc(var(--space,1rem)*1.5)}
 .g-filter-button{font:inherit;font-size:.92em;font-weight:600;padding:.4em 1.05em;border-radius:999px;border:1px solid var(--color-border,#dde2ea);background:transparent;color:inherit;cursor:pointer}
 .g-filter-button:hover{border-color:currentColor}

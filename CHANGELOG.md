@@ -10,6 +10,9 @@ need action when upgrading.
   in a full editor that opens from the grid. Use it on a row's page with a Rich text block
   containing, for example, `{{ row.description }}`. Plain text put into such a column
   (from a CSV file, or a former Long text column) becomes paragraphs.
+- Data list: a "Slideshow" display that shows one row at a time (image, title, the chosen
+  columns and a "Read more" link) and moves on by itself, with arrows and dots. Use it with
+  sort and limit for, say, the five latest news items.
 - The text editor has an image button that inserts an image from the media library. This
   also applies to the Rich text block.
 
