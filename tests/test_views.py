@@ -730,3 +730,15 @@ def test_social_icons_need_a_place_in_a_custom_header(editor):
     data = editor.post("/header/save", json={"social": {"show": True, "profiles": {"x": "x.com/example"}}}).get_json()
     assert data["ok"] and data["connected"] and not data["social_connected"] and data["upgraded"] == 0
     assert "Hand written" in Partial.query.get(partial.id).source
+
+
+def test_media_picker_can_list_videos_only(editor):
+    import io
+    files = [(io.BytesIO(b"\x00\x00\x00\x18ftypmp42"), "Clip One.mp4"), (io.BytesIO(b"GIF89a"), "dot.gif")]
+    for data, name in files:
+        assert editor.post("/media-library/upload", data={"files": (data, name)},
+                           content_type="multipart/form-data").status_code == 200
+    names = lambda query: [i["filename"] for i in editor.get("/media-library/list.json" + query).get_json()["items"]]
+    assert names("?kind=video") == ["clip_one.mp4"]
+    assert "dot.gif" in names("?kind=image") and "clip_one.mp4" not in names("?images=1")
+    assert {"clip_one.mp4", "dot.gif"} <= set(names(""))

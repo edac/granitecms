@@ -425,7 +425,7 @@ BUILTIN = [
         fields=[
             {"key": "url", "label": "YouTube or Vimeo address", "type": "text", "placeholder": "https://www.youtube.com/watch?v=…",
              "help": "Paste the address of the video's page. Nothing is loaded from YouTube or Vimeo until the visitor presses play."},
-            {"key": "file", "label": "Or a video file", "type": "media",
+            {"key": "file", "label": "Or a video file", "type": "media", "accept": "video",
              "help": "An MP4 or WebM file from the media library. Used when no address is given."},
             {"key": "title", "label": "Title", "type": "text",
              "help": "Says what the video is. Shown on the play button and read out by screen readers."},

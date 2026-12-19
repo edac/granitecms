@@ -214,8 +214,8 @@ document.addEventListener('alpine:init', () => {
       list.splice(to, 0, list.splice(index, 1)[0]);
       this.setProp(field.key, list);
     },
-    async chooseMedia(key) {
-      const item = await G.pickMedia({ images: true });
+    async chooseMedia(key, accept) {
+      const item = await G.pickMedia({ kind: accept || 'image' });
       if (!item) return;
       this.setProp(key, item.filename);
       if (item.alt && this.selected.type === 'image' && !this.selected.props.alt) this.setProp('alt', item.alt);

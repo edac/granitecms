@@ -30,9 +30,9 @@
     </template>
     <template x-if="f.type === 'media'">
       <div class="media-field">
-        <div class="media-thumb" :style="val(f) ? `background-image:url('${Granite.mediaUrl(val(f))}')` : ''"><span x-show="!val(f)">{{ icon('image') }}</span></div>
+        <div class="media-thumb" :style="val(f) && !f.accept ? `background-image:url('${Granite.mediaUrl(val(f))}')` : ''"><span x-show="!val(f) || f.accept">{{ icon('image') }}</span></div>
         <input class="input" :value="val(f)" placeholder="File name or URL" @input="setProp(f.key, $event.target.value)">
-        <button class="btn btn-sm" @click="chooseMedia(f.key)">Choose</button>
+        <button class="btn btn-sm" @click="chooseMedia(f.key, f.accept)">Choose</button>
       </div>
     </template>
     <template x-if="f.type === 'medialist'">

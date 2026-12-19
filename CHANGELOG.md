@@ -3,6 +3,12 @@
 Versions follow [semantic versioning](https://semver.org). Entries marked **Breaking**
 need action when upgrading.
 
+## 0.8.1 (2026-12-19)
+
+### Fixed
+- Video block: "Or a video file" opened a media window that listed images only, so an
+  uploaded video could not be chosen. It now lists videos.
+
 ## 0.8.0 (2026-12-19)
 
 ### Added

@@ -40,8 +40,9 @@ def list_json():
     term = request.args.get("q", "").strip()
     if term:
         query = query.filter(Media.original_name.ilike(f"%{term}%") | Media.alt.ilike(f"%{term}%"))
-    if request.args.get("images"):
-        query = query.filter(Media.mime.like("image/%"))
+    kind = "image" if request.args.get("images") else request.args.get("kind", "")
+    if kind in ("image", "video", "audio"):
+        query = query.filter(Media.mime.like(kind + "/%"))
     return jsonify(items=[m.to_dict() for m in query.order_by(Media.id.desc()).limit(500)])
 
 

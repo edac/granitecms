@@ -120,9 +120,9 @@
 
 <dialog class="modal modal-xl" x-data="mediaPicker" @click.self="$root.close()">
   <div class="modal-head">
-    <h2>Choose from media</h2><span class="spacer"></span>
+    <h2 x-text="kind === 'video' ? 'Choose a video' : kind === 'image' ? 'Choose an image' : 'Choose from media'">Choose from media</h2><span class="spacer"></span>
     <input class="input input-sm" style="width:220px" placeholder="Search files…" x-model="query" @input="search()">
-    <label class="btn btn-sm btn-primary" style="cursor:pointer">{{ icon('upload') }}<span x-text="uploading ? 'Uploading…' : 'Upload'"></span><input type="file" multiple hidden @change="upload($event.target.files); $event.target.value = ''"></label>
+    <label class="btn btn-sm btn-primary" style="cursor:pointer">{{ icon('upload') }}<span x-text="uploading ? 'Uploading…' : 'Upload'"></span><input type="file" multiple hidden :accept="kind ? kind + '/*' : null" @change="upload($event.target.files); $event.target.value = ''"></label>
     <button class="btn btn-ghost btn-icon btn-sm" @click="$root.close()" aria-label="Close">{{ icon('x') }}</button>
   </div>
   <div class="modal-body" @dragover.prevent @drop.prevent="upload($event.dataTransfer.files)">
@@ -134,7 +134,7 @@
         </button>
       </template>
     </div>
-    <div class="empty" x-show="!items.length && !loading"><h3>No files yet</h3><p>Upload a file, or drop files anywhere in this window.</p></div>
+    <div class="empty" x-show="!items.length && !loading"><h3 x-text="kind === 'video' ? 'No videos yet' : kind === 'image' ? 'No images yet' : 'No files yet'">No files yet</h3><p>Upload a file, or drop files anywhere in this window.</p></div>
   </div>
 </dialog>
 

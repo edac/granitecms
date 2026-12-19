@@ -265,11 +265,11 @@
     }));
 
     Alpine.data('mediaPicker', () => ({
-      items: [], query: '', loading: false, uploading: false, resolve: null, imagesOnly: false,
+      items: [], query: '', loading: false, uploading: false, resolve: null, kind: '',
       init() {
         window.addEventListener('granite:pick-media', (event) => {
           this.resolve = event.detail.resolve;
-          this.imagesOnly = !!event.detail.opts.images;
+          this.kind = event.detail.opts.kind || (event.detail.opts.images ? 'image' : '');
           this.query = '';
           this.$root.showModal();
           this.load();
@@ -281,7 +281,7 @@
         this.loading = true;
         try {
           const params = new URLSearchParams({ q: this.query });
-          if (this.imagesOnly) params.set('images', '1');
+          if (this.kind) params.set('kind', this.kind);
           const res = await fetch('/media-library/list.json?' + params, { headers: { Accept: 'application/json' } });
           this.items = (await res.json()).items;
         } catch (e) { G.toast('Could not load the media library.', 'error'); }
