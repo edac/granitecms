@@ -3,6 +3,15 @@
 Versions follow [semantic versioning](https://semver.org). Entries marked **Breaking**
 need action when upgrading.
 
+## 0.7.0 (2026-12-15)
+
+### Added
+- Social icons in the header and footer: switch them on in the Header or Footer screen and
+  enter the profile addresses once; both places share them. Each place has its own icon
+  style, colour and size. Standard headers and footers are updated the first time either
+  screen is saved. A header or footer edited as code needs `{{ site.header.social }}` or
+  `{{ site.footer.social }}` added where the icons should appear; the screen says so.
+
 ## 0.6.0 (2026-12-15)
 
 ### Added

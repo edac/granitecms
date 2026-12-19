@@ -175,6 +175,11 @@ code,pre{font-family:var(--font-mono,monospace);font-size:.92em}
 .footer-logos{display:flex;flex-wrap:wrap;align-items:center;justify-content:var(--footer-logo-align,flex-start);gap:1rem var(--footer-logo-gap,2rem);margin-bottom:1.25rem}
 .footer-logos a{display:block;line-height:0}
 .footer-logos img{display:block;height:var(--footer-logo-height,48px);width:auto;max-width:100%}
+.site-header-inner>.site-social{margin:0;flex-wrap:nowrap}
+.site-header-inner:has(>.site-social)>.g-nav{margin-left:auto}
+@media (max-width:640px){.site-header-inner:has(>.site-social){flex-wrap:wrap;gap:.2rem 1.25rem;padding-block:.5rem}.site-header-inner>.site-social{margin-left:auto}}
+.site-footer .site-social{margin-bottom:1rem}
+.site-footer .g-social-plain.g-align-left{margin-left:-.3em}
 .footer-links{list-style:none;margin:0 0 1rem;padding:0;display:flex;flex-wrap:wrap;gap:.25em 1.5em}
 """
 
@@ -247,8 +252,8 @@ LEGACY_HEADER = """<header class="site-header">
 </header>
 """
 
-# site.header is filled in from the Header screen: an optional logo beside (or instead of) the site name.
-DEFAULT_HEADER = """<header class="site-header">
+# The standard header before it could show social icons.
+HEADER_BEFORE_SOCIAL = """<header class="site-header">
   <div class="g-container site-header-inner">
     <a class="site-brand" href="/">
       {%- if site.header.logo %}<img class="site-logo" src="{{ media_url(site.header.logo) }}" alt="{{ '' if site.header.show_title else site.name }}">{% endif %}
@@ -265,6 +270,30 @@ DEFAULT_HEADER = """<header class="site-header">
 </header>
 """
 
+
+# site.header is filled in from the Header screen: an optional logo beside (or instead of) the site name,
+# and the social icons when they are switched on there.
+DEFAULT_HEADER = """<header class="site-header">
+  <div class="g-container site-header-inner">
+    <a class="site-brand" href="/">
+      {%- if site.header.logo %}<img class="site-logo" src="{{ media_url(site.header.logo) }}" alt="{{ '' if site.header.show_title else site.name }}">{% endif %}
+      {%- if site.header.show_title or not site.header.logo %}<span>{{ site.name }}</span>{% endif -%}
+    </a>
+    <nav class="g-nav g-nav-horizontal" aria-label="Main">
+      <ul>
+        {% for item in nav %}
+        <li{% if item.active %} class="is-active"{% endif %}><a href="{{ item.url }}">{{ item.title }}</a></li>
+        {% endfor %}
+      </ul>
+    </nav>
+    {{ site.header.social }}
+  </div>
+</header>
+"""
+
+# Header partials that nobody has customised: safe to swap for DEFAULT_HEADER.
+UNTOUCHED_HEADERS = (LEGACY_HEADER, HEADER_BEFORE_SOCIAL)
+
 # The footer partial before the Footer screen existed. A footer still equal to this has not been
 # customised, so it is safe to swap for DEFAULT_FOOTER.
 LEGACY_FOOTER = """<footer class="site-footer">
@@ -274,8 +303,8 @@ LEGACY_FOOTER = """<footer class="site-footer">
 </footer>
 """
 
-# site.footer is filled in from the Footer screen: logos, links and text lines.
-DEFAULT_FOOTER = """<footer class="site-footer">
+# The standard footer before it could show social icons.
+FOOTER_BEFORE_SOCIAL = """<footer class="site-footer">
   <div class="g-container">
     {% if site.footer.logos %}
     <div class="footer-logos">
@@ -300,6 +329,37 @@ DEFAULT_FOOTER = """<footer class="site-footer">
   </div>
 </footer>
 """
+
+
+# site.footer is filled in from the Footer screen: logos, links, social icons and text lines.
+DEFAULT_FOOTER = """<footer class="site-footer">
+  <div class="g-container">
+    {% if site.footer.logos %}
+    <div class="footer-logos">
+      {% for logo in site.footer.logos %}
+      {% if logo.url %}<a href="{{ logo.url }}"><img src="{{ media_url(logo.image) }}" alt="{{ logo.alt }}"></a>
+      {% else %}<img src="{{ media_url(logo.image) }}" alt="{{ logo.alt }}">{% endif %}
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% if site.footer.links %}
+    <ul class="footer-links">
+      {% for link in site.footer.links %}<li><a href="{{ link.url }}">{{ link.label }}</a></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {{ site.footer.social }}
+    {% if site.footer.text %}
+    {% for line in site.footer.text %}<p>{{ line }}</p>
+    {% endfor %}
+    {% else %}
+    <p>© {{ now.year }} {{ site.name }}{% if site.tagline %} — {{ site.tagline }}{% endif %}</p>
+    {% endif %}
+  </div>
+</footer>
+"""
+
+UNTOUCHED_FOOTERS = (LEGACY_FOOTER, FOOTER_BEFORE_SOCIAL)
 
 DEFAULT_STYLESHEET = """/* Theme styles. Core block styles are loaded before this file. */
 .site-header {

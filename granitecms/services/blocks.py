@@ -144,33 +144,8 @@ def _prepare_gallery(props, renderer, ctx):
     return {"images": images or gallery_list(props.get("images"))}
 
 
-_EMAIL = re.compile(r"^[^@\s/:]+@[^@\s/:]+\.[^@\s/:]+$")
-
-
-def _social_url(value):
-    """A safe address for a profile link: http(s) only, or an email address."""
-    value = str(value or "").strip()
-    if not value:
-        return ""
-    if value.lower().startswith("mailto:"):
-        value = value[7:]
-    if _EMAIL.match(value):
-        return "mailto:" + value
-    if re.match(r"^https?://", value, re.I):
-        return value
-    if re.match(r"^[a-z][a-z0-9+.-]*:", value, re.I) or value.startswith("/"):
-        return ""
-    return "https://" + value
-
-
 def _prepare_social(props, renderer, ctx):
-    links = []
-    for key, label in social.NETWORKS + [("email", "Email")]:
-        url = _social_url(props.get(key))
-        if url:
-            links.append({"key": key, "label": label, "url": url, "icon": social.icon(key),
-                          "external": not url.startswith("mailto:")})
-    return {"links": links}
+    return {"links": social.links(props)}
 
 
 # Where each network accepts a link to share. URL and TITLE are filled in.

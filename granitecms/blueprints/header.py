@@ -3,7 +3,8 @@ from flask import Blueprint, jsonify, render_template, request
 
 from ..extensions import db
 from ..models import Media, Partial, Theme, get_setting, set_setting
-from ..services import defaults, revisions
+from ..services import defaults, revisions, social
+from .footer import social_state
 from ..services.renderer import header_content
 
 bp = Blueprint("header", __name__, url_prefix="/header")
@@ -22,7 +23,11 @@ def theme_header(theme):
 
 
 def is_untouched(partial):
-    return partial is not None and partial.source.strip() == defaults.LEGACY_HEADER.strip()
+    return partial is not None and partial.source.strip() in {h.strip() for h in defaults.UNTOUCHED_HEADERS}
+
+
+def shows_social(partial):
+    return partial is not None and "site.header.social" in partial.source
 
 
 def shows_header_content(partial):
@@ -44,6 +49,7 @@ def upgrade_untouched_headers():
 def state():
     content = header_content(get_setting("header"))
     logo = content["logo"]
+    content["social"] = social_state(get_setting("social"), "header")
     content["missing"] = bool(logo) and "/" not in logo and Media.query.filter_by(filename=logo).first() is None
     return content
 
@@ -53,7 +59,8 @@ def index():
     theme = Theme.active()
     partial = theme_header(theme)
     return render_template("admin/header.html", data=state(), theme=theme, partial=partial,
-                           connected=shows_header_content(partial) or is_untouched(partial))
+                           connected=shows_header_content(partial) or is_untouched(partial),
+                           social_connected=shows_social(partial) or is_untouched(partial), social=social)
 
 
 @bp.route("/save", methods=["POST"])
@@ -68,11 +75,16 @@ def save():
         return error("The logo height has to be between 16 and 200 pixels.")
     # Without a logo the site name is always shown, so the header never ends up empty.
     show_title = body.get("show_title") is not False or not logo
+    icons, problem = social.cleaned(body.get("social"), "header", get_setting("social"))
+    if problem:
+        return error(problem)
+    set_setting("social", icons)
     set_setting("header", {"logo": logo, "logo_height": height, "show_title": show_title})
     upgraded = upgrade_untouched_headers()
     db.session.commit()
-    return jsonify(ok=True, data=state(), connected=shows_header_content(theme_header(Theme.active())),
-                   upgraded=upgraded)
+    partial = theme_header(Theme.active())
+    return jsonify(ok=True, data=state(), connected=shows_header_content(partial),
+                   social_connected=shows_social(partial), upgraded=upgraded)
 
 
 @bp.route("/connect", methods=["POST"])

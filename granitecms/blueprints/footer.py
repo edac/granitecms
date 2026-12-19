@@ -3,7 +3,7 @@ from flask import Blueprint, jsonify, render_template, request
 
 from ..extensions import db
 from ..models import Media, Partial, Theme, get_setting, set_setting
-from ..services import defaults, revisions
+from ..services import defaults, revisions, social
 from ..services.renderer import footer_content
 
 bp = Blueprint("footer", __name__, url_prefix="/footer")
@@ -39,16 +39,30 @@ def shows_footer_content(partial):
     return partial is not None and "site.footer" in partial.source
 
 
+def is_untouched(partial):
+    return partial is not None and partial.source.strip() in {f.strip() for f in defaults.UNTOUCHED_FOOTERS}
+
+
+def shows_social(partial):
+    return partial is not None and "site.footer.social" in partial.source
+
+
 def upgrade_untouched_footers():
     """Swap footers nobody has edited for the version that shows this screen's content."""
     changed = 0
     for partial in Partial.query.filter_by(name="footer").all():
-        if partial.source.strip() == defaults.LEGACY_FOOTER.strip():
+        if is_untouched(partial):
             revisions.record("partial", partial)
             partial.source = defaults.DEFAULT_FOOTER
             revisions.record("partial", partial, label="Updated for the Footer screen")
             changed += 1
     return changed
+
+
+def social_state(stored, place):
+    """What the Header and Footer screens edit: the shared addresses and this place's look."""
+    data = social.content(stored)
+    return {**data[place], "profiles": data["profiles"]}
 
 
 def state():
@@ -64,15 +78,17 @@ def state():
         "text": str(stored.get("text") or ""),
         "logo_height": content["logo_height"], "logo_gap": content["logo_gap"],
         "logo_align": content["logo_align"],
+        "social": social_state(get_setting("social"), "footer"),
     }, theme, partial
 
 
 @bp.route("/")
 def index():
     data, theme, partial = state()
-    untouched = partial is not None and partial.source.strip() == defaults.LEGACY_FOOTER.strip()
+    untouched = is_untouched(partial)
     return render_template("admin/footer.html", data=data, theme=theme, partial=partial,
                            connected=shows_footer_content(partial) or untouched,
+                           social_connected=shows_social(partial) or untouched, social=social,
                            alignments=defaults.FOOTER_LOGO_ALIGN)
 
 
@@ -115,12 +131,17 @@ def save():
     align = body.get("logo_align") or "left"
     if align not in defaults.FOOTER_LOGO_ALIGN:
         return error("Choose one of the listed logo alignments.")
+    icons, problem = social.cleaned(body.get("social"), "footer", get_setting("social"))
+    if problem:
+        return error(problem)
+    set_setting("social", icons)
     set_setting("footer", {"logos": logos, "links": links, "text": str(body.get("text") or "").strip()[:2000],
                            "logo_height": height, "logo_gap": gap, "logo_align": align})
     upgraded = upgrade_untouched_footers()
     db.session.commit()
     data, theme, partial = state()
-    return jsonify(ok=True, data=data, connected=shows_footer_content(partial), upgraded=upgraded)
+    return jsonify(ok=True, data=data, connected=shows_footer_content(partial),
+                   social_connected=shows_social(partial), upgraded=upgraded)
 
 
 @bp.route("/connect", methods=["POST"])

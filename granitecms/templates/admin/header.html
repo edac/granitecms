@@ -5,7 +5,7 @@
 {% block content %}
 <div x-data="headerEditor">
   <div class="page-head">
-    <div><h1>Header</h1><p>The logo and site name shown in the navigation bar at the top of every page. Changes appear on the exported site after the next export.</p></div>
+    <div><h1>Header</h1><p>The logo, site name and social icons shown in the navigation bar at the top of every page. Changes appear on the exported site after the next export.</p></div>
     <div class="actions">
       <span class="muted small" x-show="dirty" x-cloak style="align-self:center">Unsaved changes</span>
       {% if current_user.can_edit %}<button class="btn btn-primary" @click="save()" :disabled="saving || !dirty" x-text="saving ? 'Saving…' : 'Save header'"></button>{% endif %}
@@ -49,6 +49,8 @@
           <p class="help">The site name is “{{ site_name }}”{% if current_user.is_admin %}; change it under <a href="{{ url_for('settings.index') }}">Settings</a>{% endif %}. With the name hidden, the logo is announced to screen readers by the site name. The links on the right are your pages: use “Show in navigation” in each page's settings.</p>
         </div>
       </div>
+
+      {% with place = 'header' %}{% include "admin/_social_card.html" %}{% endwith %}
     </div>
 
     <div class="card footer-preview">
@@ -64,6 +66,7 @@ document.addEventListener('alpine:init', () => {
   const G = Granite;
   Alpine.data('headerEditor', () => ({
     logo: '', logoHeight: 36, showTitle: true, missing: false, dirty: false, saving: false,
+    social: { show: false, shape: 'plain', color: 'text', size: 'm', align: 'left', profiles: {} }, socialConnected: {{ social_connected|tojson }},
     connected: {{ connected|tojson }}, canEdit: {{ current_user.can_edit|tojson }},
     init() {
       this.load({{ data|tojson }});
@@ -73,7 +76,7 @@ document.addEventListener('alpine:init', () => {
       });
       window.addEventListener('beforeunload', (e) => { if (this.dirty) { e.preventDefault(); e.returnValue = ''; } });
     },
-    load(data) { this.logo = data.logo; this.logoHeight = data.logo_height; this.showTitle = data.show_title; this.missing = data.missing; },
+    load(data) { this.logo = data.logo; this.logoHeight = data.logo_height; this.showTitle = data.show_title; this.missing = data.missing; this.social = data.social; },
     async choose() {
       const item = await G.pickMedia({ images: true });
       if (!item) return;
@@ -83,9 +86,9 @@ document.addEventListener('alpine:init', () => {
       if (this.saving || !this.canEdit || !this.dirty) return;
       this.saving = true;
       try {
-        const result = await G.api('{{ url_for("header.save") }}', { body: { logo: this.logo, logo_height: this.logoHeight, show_title: this.showTitle } });
+        const result = await G.api('{{ url_for("header.save") }}', { body: { logo: this.logo, logo_height: this.logoHeight, show_title: this.showTitle, social: this.social } });
         this.load(result.data);
-        this.connected = result.connected;
+        this.connected = result.connected; this.socialConnected = result.social_connected;
         this.dirty = false;
         G.toast('Header saved. It reaches the exported site on the next export.', 'success', 3500);
         G.preview.reload(this.$refs.preview);
@@ -97,7 +100,7 @@ document.addEventListener('alpine:init', () => {
         { title: 'Use the standard header?', confirmLabel: 'Replace header', danger: false }))) return;
       try {
         await G.api('{{ url_for("header.connect") }}', { body: {} });
-        this.connected = true;
+        this.connected = true; this.socialConnected = true;
         G.toast('The theme now uses the standard header.', 'success');
         G.preview.reload(this.$refs.preview);
       } catch (error) { G.toast(error.message, 'error'); }

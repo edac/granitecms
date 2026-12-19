@@ -85,6 +85,8 @@
         </div>
       </div>
 
+      {% with place = 'footer' %}{% include "admin/_social_card.html" %}{% endwith %}
+
       <div class="card">
         <div class="card-head"><h2>Text</h2></div>
         <div class="card-body">
@@ -110,6 +112,7 @@ document.addEventListener('alpine:init', () => {
   const keyed = (items) => items.map((item) => ({ ...item, key: nextKey++ }));
   Alpine.data('footerEditor', () => ({
     logos: [], links: [], text: '', logoHeight: 48, logoGap: 32, logoAlign: 'left', dirty: false, saving: false,
+    social: { show: false, shape: 'plain', color: 'text', size: 'm', align: 'left', profiles: {} }, socialConnected: {{ social_connected|tojson }},
     connected: {{ connected|tojson }}, canEdit: {{ current_user.can_edit|tojson }},
     init() {
       this.load({{ data|tojson }});
@@ -122,6 +125,7 @@ document.addEventListener('alpine:init', () => {
     load(data) {
       this.logos = keyed(data.logos); this.links = keyed(data.links);
       this.text = data.text; this.logoHeight = data.logo_height; this.logoGap = data.logo_gap; this.logoAlign = data.logo_align;
+      this.social = data.social;
     },
     showFooter() {
       // Bring the footer into view, again once late-loading images have settled the layout.
@@ -155,9 +159,10 @@ document.addEventListener('alpine:init', () => {
         const result = await G.api('{{ url_for("footer.save") }}', { body: {
           logos: this.logos.map(({ image, alt, url }) => ({ image, alt, url })),
           links: this.links.map(({ label, url }) => ({ label, url })),
-          text: this.text, logo_height: this.logoHeight, logo_gap: this.logoGap, logo_align: this.logoAlign } });
+          text: this.text, logo_height: this.logoHeight, logo_gap: this.logoGap, logo_align: this.logoAlign,
+          social: this.social } });
         this.load(result.data);
-        this.connected = result.connected;
+        this.connected = result.connected; this.socialConnected = result.social_connected;
         this.dirty = false;
         G.toast('Footer saved. It reaches the exported site on the next export.', 'success', 3500);
         G.preview.reload(this.$refs.preview);
@@ -169,7 +174,7 @@ document.addEventListener('alpine:init', () => {
         { title: 'Use the standard footer?', confirmLabel: 'Replace footer', danger: false }))) return;
       try {
         await G.api('{{ url_for("footer.connect") }}', { body: {} });
-        this.connected = true;
+        this.connected = true; this.socialConnected = true;
         G.toast('The theme now uses the standard footer.', 'success');
         G.preview.reload(this.$refs.preview);
       } catch (error) { G.toast(error.message, 'error'); }

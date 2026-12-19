@@ -1,6 +1,6 @@
 [project]
 name = "granitecms"
-version = "0.6.0"
+version = "0.7.0"
 description = "A CMS for small teams: block and code page builder, themes, data tables and static-site export"
 readme = "README.md"
 license = "MIT"

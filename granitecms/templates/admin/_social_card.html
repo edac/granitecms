@@ -1,0 +1,39 @@
+{# The "Social icons" card on the Header and Footer screens. Needs: place, social, partial. #}
+<div class="card">
+  <div class="card-head"><h2>Social icons</h2></div>
+  <div class="card-body stack">
+    <label style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" x-model="social.show" @change="dirty = true" :disabled="!canEdit"> Show social icons in the {{ place }}</label>
+    <div class="notice notice-warning" x-show="social.show && !socialConnected" x-cloak>{{ icon('alert') }}<div>
+      <strong>This theme's {{ place }} was edited as code and has no place for the icons.</strong>
+      Add <code>{{ '{{ site.' ~ place ~ '.social }}' }}</code> to it where the icons should appear.
+      {% if partial and current_user.can_edit %}<div class="row" style="margin-top:8px"><a class="btn btn-sm" href="{{ url_for('themes.asset_edit', kind='partial', asset_id=partial.id) }}">Open the {{ place }} code</a></div>{% endif %}
+    </div></div>
+    <div class="stack" x-show="social.show" x-cloak>
+      <div class="footer-layout">
+        <div class="field"><label for="social_shape">Icon style</label>
+          <select class="select" id="social_shape" x-model="social.shape" @change="dirty = true" :disabled="!canEdit">
+            {% for value, label in social.SHAPES.items() %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="social_color">Colour</label>
+          <select class="select" id="social_color" x-model="social.color" @change="dirty = true" :disabled="!canEdit">
+            {% for value, label in social.COLORS.items() %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="social_size">Size</label>
+          <select class="select" id="social_size" x-model="social.size" @change="dirty = true" :disabled="!canEdit">
+            {% for value, label in social.SIZES.items() %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></div>
+        {% if place == 'footer' %}<div class="field"><label for="social_align">Position</label>
+          <select class="select" id="social_align" x-model="social.align" @change="dirty = true" :disabled="!canEdit">
+            {% for value, label in social.ALIGNS.items() %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></div>{% endif %}
+      </div>
+      <div>
+        <p class="help" style="margin:0 0 10px">Paste the address of each profile. Networks left blank are not shown. The header and the footer share these addresses, so a change here applies to both.</p>
+        <div class="social-profiles">
+          {% for key, label in social.NETWORKS %}
+          <div class="field"><label for="social_{{ key }}">{{ label }}</label>
+            <input class="input" id="social_{{ key }}" x-model="social.profiles.{{ key }}" @input="dirty = true" :disabled="!canEdit" placeholder="https://…"></div>
+          {% endfor %}
+          <div class="field"><label for="social_email">Email</label>
+            <input class="input" id="social_email" x-model="social.profiles.email" @input="dirty = true" :disabled="!canEdit" placeholder="info@example.org"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

@@ -121,7 +121,7 @@
   "layouts": [
     {
       "name": "Default",
-      "source": "<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>{{ page.seo_title }}{% if not page.is_home %} \u00b7 {{ site.name }}{% endif %}</title>\n  {{ head_tags }}\n</head>\n<body>\n  {% include \"header\" %}\n  <main>\n    {{ content }}\n  </main>\n  {% include \"footer\" %}\n</body>\n</html>\n",
+      "source": "<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>{{ page.seo_title }}{% if not page.is_home %} · {{ site.name }}{% endif %}</title>\n  {{ head_tags }}\n</head>\n<body>\n  {% include \"header\" %}\n  <main>\n    {{ content }}\n  </main>\n  {% include \"footer\" %}\n</body>\n</html>\n",
       "is_default": true
     },
     {
@@ -133,11 +133,11 @@
   "partials": [
     {
       "name": "header",
-      "source": "<header class=\"site-header\">\n  <div class=\"g-container site-header-inner\">\n    <a class=\"site-brand\" href=\"/\">\n      {%- if site.header.logo %}<img class=\"site-logo\" src=\"{{ media_url(site.header.logo) }}\" alt=\"{{ '' if site.header.show_title else site.name }}\">{% endif %}\n      {%- if site.header.show_title or not site.header.logo %}<span>{{ site.name }}</span>{% endif -%}\n    </a>\n    <nav class=\"g-nav g-nav-horizontal\" aria-label=\"Main\">\n      <ul>\n        {% for item in nav %}\n        <li{% if item.active %} class=\"is-active\"{% endif %}><a href=\"{{ item.url }}\">{{ item.title }}</a></li>\n        {% endfor %}\n      </ul>\n    </nav>\n  </div>\n</header>\n"
+      "source": "<header class=\"site-header\">\n  <div class=\"g-container site-header-inner\">\n    <a class=\"site-brand\" href=\"/\">\n      {%- if site.header.logo %}<img class=\"site-logo\" src=\"{{ media_url(site.header.logo) }}\" alt=\"{{ '' if site.header.show_title else site.name }}\">{% endif %}\n      {%- if site.header.show_title or not site.header.logo %}<span>{{ site.name }}</span>{% endif -%}\n    </a>\n    <nav class=\"g-nav g-nav-horizontal\" aria-label=\"Main\">\n      <ul>\n        {% for item in nav %}\n        <li{% if item.active %} class=\"is-active\"{% endif %}><a href=\"{{ item.url }}\">{{ item.title }}</a></li>\n        {% endfor %}\n      </ul>\n    </nav>\n    {{ site.header.social }}\n  </div>\n</header>\n"
     },
     {
       "name": "footer",
-      "source": "<footer class=\"site-footer\">\n  <div class=\"g-container\">\n    {% if site.footer.logos %}\n    <div class=\"footer-logos\">\n      {% for logo in site.footer.logos %}\n      {% if logo.url %}<a href=\"{{ logo.url }}\"><img src=\"{{ media_url(logo.image) }}\" alt=\"{{ logo.alt }}\"></a>\n      {% else %}<img src=\"{{ media_url(logo.image) }}\" alt=\"{{ logo.alt }}\">{% endif %}\n      {% endfor %}\n    </div>\n    {% endif %}\n    {% if site.footer.links %}\n    <ul class=\"footer-links\">\n      {% for link in site.footer.links %}<li><a href=\"{{ link.url }}\">{{ link.label }}</a></li>\n      {% endfor %}\n    </ul>\n    {% endif %}\n    {% if site.footer.text %}\n    {% for line in site.footer.text %}<p>{{ line }}</p>\n    {% endfor %}\n    {% else %}\n    <p>\u00a9 {{ now.year }} {{ site.name }}{% if site.tagline %} \u2014 {{ site.tagline }}{% endif %}</p>\n    {% endif %}\n  </div>\n</footer>\n"
+      "source": "<footer class=\"site-footer\">\n  <div class=\"g-container\">\n    {% if site.footer.logos %}\n    <div class=\"footer-logos\">\n      {% for logo in site.footer.logos %}\n      {% if logo.url %}<a href=\"{{ logo.url }}\"><img src=\"{{ media_url(logo.image) }}\" alt=\"{{ logo.alt }}\"></a>\n      {% else %}<img src=\"{{ media_url(logo.image) }}\" alt=\"{{ logo.alt }}\">{% endif %}\n      {% endfor %}\n    </div>\n    {% endif %}\n    {% if site.footer.links %}\n    <ul class=\"footer-links\">\n      {% for link in site.footer.links %}<li><a href=\"{{ link.url }}\">{{ link.label }}</a></li>\n      {% endfor %}\n    </ul>\n    {% endif %}\n    {{ site.footer.social }}\n    {% if site.footer.text %}\n    {% for line in site.footer.text %}<p>{{ line }}</p>\n    {% endfor %}\n    {% else %}\n    <p>© {{ now.year }} {{ site.name }}{% if site.tagline %} — {{ site.tagline }}{% endif %}</p>\n    {% endif %}\n  </div>\n</footer>\n"
     }
   ],
   "stylesheets": [

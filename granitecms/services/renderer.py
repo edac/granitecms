@@ -15,6 +15,7 @@ from ..utils import slugify, utcnow
 from .blocks import block_registry
 from .fonts import google_fonts_url
 from .preview_access import preview_base
+from . import social
 from .defaults import BLANK_LAYOUT, CORE_CSS, FOOTER_LOGO_ALIGN, FOOTER_MODES
 
 THEME_CSS_PATH = "/assets/theme.css"
@@ -116,6 +117,8 @@ class SiteRenderer:
             base_url=(self.settings.get("base_url") or "").rstrip("/"),
             footer=footer_content(self.settings.get("footer"), self.now.year),
             header=header_content(self.settings.get("header")))
+        for place in social.PLACES:
+            getattr(self.site, place)["social"] = social.render(self.settings.get("social"), place)
 
     # ---- pages --------------------------------------------------------------
     def override(self, page_id, **fields):

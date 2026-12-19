@@ -170,7 +170,7 @@ def test_asset_save_restore_and_rules(editor):
     assert Partial.query.filter_by(name="side_bar").count() == 1
     sheet = Stylesheet.query.first()
     editor.post(f"/themes/assets/stylesheet/{sheet.id}", json={"name": "Theme", "source": "x{}", "enabled": False})
-    assert ".site-header" not in editor.get("/preview/site/assets/theme.css").get_data(as_text=True)
+    assert ".site-header {" not in editor.get("/preview/site/assets/theme.css").get_data(as_text=True)
 
 
 def test_component_save_preview_delete(editor):
@@ -680,3 +680,53 @@ def test_admin_screens_sandbox_their_preview_frames(app, editor):
             assert 'sandbox="allow-scripts' in frame and "allow-same-origin" not in frame, (url, frame)
     data = editor.post("/preview/render", json={"page_id": page.id, "page": {}}).get_json()
     assert "/preview/t/" in data["html"] and "/preview/site" not in data["html"]
+
+
+def test_social_icons_in_header_and_footer(editor, app):
+    from granitecms.models import Partial, Theme, get_setting
+    from granitecms.services import defaults
+    # A theme from before this feature has the earlier standard header and footer.
+    theme = Theme.active()
+    Partial.query.filter_by(theme_id=theme.id, name="header").one().source = defaults.HEADER_BEFORE_SOCIAL
+    Partial.query.filter_by(theme_id=theme.id, name="footer").one().source = defaults.FOOTER_BEFORE_SOCIAL
+    db.session.commit()
+    assert "Social icons" in editor.get("/header/").get_data(as_text=True)
+    assert "Social icons" in editor.get("/footer/").get_data(as_text=True)
+
+    profiles = {"facebook": "facebook.com/example", "youtube": "https://youtube.com/@example", "email": "info@example.org"}
+    data = editor.post("/header/save", json={"social": {"show": True, "shape": "circle", "profiles": profiles}}).get_json()
+    assert data["ok"] and data["social_connected"] and data["upgraded"] == 1
+    assert data["data"]["social"]["show"] is True and data["data"]["social"]["profiles"]["facebook"] == "facebook.com/example"
+    html = editor.get("/preview/site/").get_data(as_text=True)
+    header, footer = html.split("</header>")[0], html.split("<footer")[1]
+    assert 'class="g-social site-social g-social-circle g-social-m g-social-color-text g-align-left"' in header
+    assert header.count("g-social-link") == 3 and 'href="https://facebook.com/example" target="_blank"' in header
+    assert 'href="mailto:info@example.org">' in header
+    assert "g-social" not in footer  # not switched on there
+
+    # The footer shares the addresses and has its own look.
+    data = editor.post("/footer/save", json={"social": {"show": True, "size": "l", "align": "center"}}).get_json()
+    assert data["ok"] and data["social_connected"] and data["data"]["social"]["profiles"]["youtube"]
+    html = editor.get("/preview/site/").get_data(as_text=True)
+    assert "g-social-l g-social-color-text g-align-center" in html.split("<footer")[1]
+    assert "g-social-circle" in html.split("</header>")[0]
+    assert get_setting("social")["header"]["show"] is True
+
+    bad = editor.post("/header/save", json={"social": {"show": True, "profiles": {"x": "javascript:alert(1)"}}})
+    assert bad.status_code == 400 and "X address" in bad.get_json()["error"]
+    assert get_setting("social")["profiles"] == profiles
+
+    # Switched off: nothing is shown, and the addresses are kept.
+    editor.post("/header/save", json={"social": {"show": False}})
+    assert "g-social" not in editor.get("/preview/site/").get_data(as_text=True).split("</header>")[0]
+    assert get_setting("social")["profiles"] == profiles
+
+
+def test_social_icons_need_a_place_in_a_custom_header(editor):
+    from granitecms.models import Partial, Theme
+    partial = Partial.query.filter_by(theme_id=Theme.active().id, name="header").one()
+    partial.source = "<header>{{ site.header.logo }} Hand written</header>"
+    db.session.commit()
+    data = editor.post("/header/save", json={"social": {"show": True, "profiles": {"x": "x.com/example"}}}).get_json()
+    assert data["ok"] and data["connected"] and not data["social_connected"] and data["upgraded"] == 0
+    assert "Hand written" in Partial.query.get(partial.id).source

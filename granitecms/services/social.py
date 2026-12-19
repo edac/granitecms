@@ -4,6 +4,8 @@ Brand icons are from Simple Icons 11.14.0 (CC0 1.0, https://simpleicons.org); th
 email and link icons are from Material Icons (Apache License 2.0). Each value is
 the path of a 24 x 24 icon.
 """
+import re
+
 from markupsafe import Markup
 
 NETWORKS = [
@@ -43,3 +45,96 @@ def icon(name):
     """Inline SVG for one icon; it takes the size and colour of the text around it."""
     return Markup('<svg class="g-social-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
                   '<path d="%s"/></svg>' % ICONS[name])
+
+EMAIL = ("email", "Email")
+SHAPES = {"plain": "Icon only", "circle": "In a circle", "square": "In a rounded square"}
+COLORS = {"text": "Text colour", "primary": "Theme primary colour", "muted": "Muted"}
+SIZES = {"s": "Small", "m": "Medium", "l": "Large"}
+ALIGNS = {"left": "Left", "center": "Centre", "right": "Right"}
+PLACES = ("header", "footer")
+
+_EMAIL_ADDRESS = re.compile(r"^[^@\s/:]+@[^@\s/:]+\.[^@\s/:]+$")
+
+
+def profile_url(value):
+    """A safe address for a profile link: http(s) only, or an email address.
+
+    Returns "" for nothing, and None for something that is neither."""
+    value = str(value or "").strip()[:500]
+    if not value:
+        return ""
+    if value.lower().startswith("mailto:"):
+        value = value[7:]
+    if _EMAIL_ADDRESS.match(value):
+        return "mailto:" + value
+    if re.match(r"^https?://\S+$", value, re.I):
+        return value
+    if re.match(r"^[a-z][a-z0-9+.-]*:", value, re.I) or value.startswith("/") or " " in value or "." not in value:
+        return None
+    return "https://" + value
+
+
+def links(profiles):
+    """The networks that have an address, in display order."""
+    found = []
+    for key, label in NETWORKS + [EMAIL]:
+        url = profile_url((profiles or {}).get(key))
+        if url:
+            found.append({"key": key, "label": label, "url": url, "icon": icon(key),
+                          "external": not url.startswith("mailto:")})
+    return found
+
+
+def content(stored):
+    """The saved site-wide social settings, with every value checked."""
+    stored = stored if isinstance(stored, dict) else {}
+    profiles = stored.get("profiles") if isinstance(stored.get("profiles"), dict) else {}
+    result = {"profiles": {key: str(profiles.get(key) or "") for key, _ in NETWORKS + [EMAIL]}}
+    for place in PLACES:
+        saved = stored.get(place) if isinstance(stored.get(place), dict) else {}
+        result[place] = {
+            "show": saved.get("show") is True,
+            "shape": saved.get("shape") if saved.get("shape") in SHAPES else "plain",
+            "color": saved.get("color") if saved.get("color") in COLORS else "text",
+            "size": saved.get("size") if saved.get("size") in SIZES else "m",
+            "align": saved.get("align") if saved.get("align") in ALIGNS else "left",
+        }
+    return result
+
+
+def render(stored, place):
+    """The icons for the header or footer as HTML; empty when switched off or no address is set."""
+    data = content(stored)
+    look, found = data[place], links(data["profiles"])
+    if not look["show"] or not found:
+        return Markup("")
+    items = Markup("").join(
+        Markup('<li><a class="g-social-link g-social-{}" href="{}"{}>{}<span class="g-social-name g-social-hidden">{}</span></a></li>').format(
+            l["key"], l["url"], Markup(' target="_blank" rel="noopener noreferrer me"') if l["external"] else "",
+            l["icon"], l["label"])
+        for l in found)
+    return Markup('<ul class="g-social site-social g-social-{} g-social-{} g-social-color-{} g-align-{}">{}</ul>').format(
+        look["shape"], look["size"], look["color"], look["align"], items)
+
+
+def cleaned(body, place, stored):
+    """Check what the Header or Footer screen sent. Returns (value to store, error message)."""
+    current = content(stored)
+    if not isinstance(body, dict):  # nothing sent about the icons: leave them as they are
+        return {**current, "profiles": {k: v for k, v in current["profiles"].items() if v}}, None
+    profiles = body.get("profiles") if isinstance(body.get("profiles"), dict) else current["profiles"]
+    kept = {}
+    for key, label in NETWORKS + [EMAIL]:
+        raw = str(profiles.get(key) or "").strip()[:500]
+        if profile_url(raw) is None:
+            what = "is not an email address" if key == "email" else "is not a web address. Use one that starts with https://"
+            return None, f"The {label} address “{raw}” {what}, or leave it blank."
+        if raw:
+            kept[key] = raw
+    look = {"show": body.get("show") is True}
+    for name, allowed in (("shape", SHAPES), ("color", COLORS), ("size", SIZES), ("align", ALIGNS)):
+        value = body.get(name, current[place][name])
+        if value not in allowed:
+            return None, "Choose one of the listed options for the social icons."
+        look[name] = value
+    return {**{p: current[p] for p in PLACES}, "profiles": kept, place: look}, None
