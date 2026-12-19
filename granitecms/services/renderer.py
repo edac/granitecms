@@ -492,11 +492,21 @@ def _css_value(value):
     return re.sub(r"[;{}<>]", "", str(value)).strip()
 
 
+DATE_STYLES = {"long": "{d} {B} {Y}", "short": "{d} {b} {Y}", "us": "{B} {d}, {Y}",
+               "numeric": "{dd}/{mm}/{Y}", "iso": "{Y}-{mm}-{dd}"}
+
+
 def _dateformat(value, fmt="%d %B %Y"):
+    """Show a date. fmt is a named style (long, short, us, numeric, iso) or a strftime pattern."""
     from datetime import date, datetime
     if isinstance(value, str):
         try:
             value = datetime.fromisoformat(value)
         except ValueError:
             return value
-    return value.strftime(fmt) if isinstance(value, (date, datetime)) else value
+    if not isinstance(value, (date, datetime)):
+        return value
+    if fmt in DATE_STYLES:
+        return DATE_STYLES[fmt].format(d=value.day, dd=f"{value.day:02d}", mm=f"{value.month:02d}",
+                                       B=value.strftime("%B"), b=value.strftime("%b"), Y=value.year)
+    return value.strftime(fmt)

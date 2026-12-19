@@ -3,6 +3,23 @@
 Versions follow [semantic versioning](https://semver.org). Entries marked **Breaking**
 need action when upgrading.
 
+## 0.8.0 (2026-12-19)
+
+### Added
+- Video block: a YouTube or Vimeo video from its address, or a video file from the media
+  library. Nothing is loaded from YouTube or Vimeo until the visitor presses play, unless
+  "Use YouTube's own preview image" is switched on.
+- Accordion / FAQ block: questions that open to show their answers. Add Accordion items by
+  hand, or fill it from two columns of a data table.
+- Call to action block: a coloured panel with a heading, text and one or two buttons.
+- Data list: a "Show dates as" setting (15 December 2026, 15 Dec 2026, December 15, 2026,
+  15/12/2026 or 2026-12-15). In templates, `{{ row.date|dateformat('long') }}` takes the
+  same style names.
+
+### Changed
+- Data lists now write dates out as "15 December 2026" instead of "2026-12-15". Choose
+  "2026-12-15" under "Show dates as" to keep the old form.
+
 ## 0.7.0 (2026-12-15)
 
 ### Added

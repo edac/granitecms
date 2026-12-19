@@ -326,7 +326,8 @@ def test_slideshow_display(app):
 
 
 def _social_page(app, props, block="social"):
-    listing, _ = _projects(app)
+    """A published page holding one block. Can be called several times in a test."""
+    listing = Page.query.filter_by(slug="projects").first() or _projects(app)[0]
     listing.blocks = [{"id": "s", "type": block, "props": props}]
     listing.publish()
     db.session.commit()
@@ -369,3 +370,74 @@ def test_share_buttons_with_site_address_are_complete_links(app):
     assert f'href="https://x.com/intent/post?url={address}&amp;text=' in html
     assert f'body={address}"' in html
     assert 'data-g-pattern="' not in html and "g-social-copy" not in html
+
+
+def test_video_addresses():
+    from granitecms.services.blocks import video_source
+    for address in ("https://www.youtube.com/watch?v=dQw4w9WgXcQ", "https://youtu.be/dQw4w9WgXcQ?si=abc",
+                    "youtube.com/shorts/dQw4w9WgXcQ", "https://www.youtube.com/watch?feature=x&v=dQw4w9WgXcQ&t=42s",
+                    "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"):
+        assert video_source(address)["id"] == "dQw4w9WgXcQ", address
+    assert video_source("https://youtu.be/dQw4w9WgXcQ?t=42")["embed"].endswith("&start=42")
+    assert video_source("https://vimeo.com/123456789")["embed"] == "https://player.vimeo.com/video/123456789?autoplay=1&dnt=1"
+    assert video_source("https://vimeo.com/123456789/abcdef1234")["embed"].endswith("&h=abcdef1234")
+    assert video_source("https://example.org/video") is None and video_source("") is None
+
+
+def test_video_block(app):
+    html, _ = _social_page(app, {"url": "https://youtu.be/dQw4w9WgXcQ", "title": "Our <work>", "ratio": "4-3"}, "video")
+    assert 'data-g-video="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1&amp;rel=0"' in html
+    assert 'href="https://www.youtube.com/watch?v=dQw4w9WgXcQ"' in html and "aspect-ratio:4 / 3" in html
+    assert "Play: Our &lt;work&gt;" in html and "Loads from YouTube" in html
+    assert "<iframe" not in html and "ytimg" not in html  # nothing from YouTube until play is pressed
+    html, _ = _social_page(app, {"url": "https://youtu.be/dQw4w9WgXcQ", "service_image": True}, "video")
+    assert 'src="https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"' in html
+    html, _ = _social_page(app, {"file": "clip.mp4", "poster": "birch.jpg"}, "video")
+    assert '<video controls preload="metadata" src="/media/clip.mp4" poster="/media/birch.jpg"' in html
+    assert "gVideoReady" not in html
+    html, _ = _social_page(app, {"url": "https://example.org/nope"}, "video")
+    assert "g-video" not in html
+
+
+def test_accordion_block(app):
+    listing, _ = _projects(app)
+    listing.blocks = [{"id": "a", "type": "accordion", "props": {"style": "boxes"}, "children": [
+        {"id": "a1", "type": "accordion_item", "props": {"title": "Is it free?", "html": "<p>Yes.</p>", "open": True}},
+        {"id": "a2", "type": "accordion_item", "props": {"title": "Who runs it?", "html": "<p>We do.</p>"}}]},
+        {"id": "b", "type": "accordion", "props": {"table": "projects", "question_column": "name", "answer_column": "category"}}]
+    listing.publish()
+    db.session.commit()
+    html, renderer = render(listing.path)
+    assert renderer.errors == []
+    assert '<details class="g-accordion-item " open><summary>Is it free?</summary><div class="g-accordion-body g-richtext"><p>Yes.</p></div></details>' in html
+    assert html.count("<details") == 5  # two by hand, three rows of the table
+    assert '<summary>Birch</summary><div class="g-accordion-body g-richtext"><p>Print</p></div>' in html
+    assert "g-accordion-boxes" in html and "<summary>Atlas</summary>" in html
+
+
+def test_call_to_action_block(app):
+    html, _ = _social_page(app, {"title": "Join us", "text": "It is easy.", "button_label": "Sign up", "button_url": "/join/",
+                                 "button2_label": "No link", "style": "dark", "layout": "split"}, "cta")
+    assert 'class="g-cta g-cta-dark g-cta-split "' in html and "<h2>Join us</h2>" in html
+    assert '<a class="g-button g-cta-main" href="/join/">Sign up</a>' in html and "No link" not in html
+
+
+def test_dates_in_lists_are_written_out(app):
+    from granitecms.services.renderer import _dateformat
+    assert _dateformat("2026-12-05", "long") == "5 December 2026"
+    assert _dateformat("2026-12-05", "short") == "5 Dec 2026"
+    assert _dateformat("2026-12-05", "us") == "December 5, 2026"
+    assert _dateformat("2026-12-05", "numeric") == "05/12/2026"
+    assert _dateformat("2026-12-05", "iso") == "2026-12-05"
+    assert _dateformat("2026-12-05") == "05 December 2026" and _dateformat("soon", "long") == "soon"
+    from granitecms.models import DataRow, DataTable
+    table = DataTable(name="News", slug="news", columns=[
+        {"key": "title", "label": "Title", "type": "text"}, {"key": "date", "label": "Date", "type": "date"}])
+    db.session.add(table)
+    db.session.flush()
+    db.session.add(DataRow(table_id=table.id, position=0, data={"title": "Launch", "date": "2026-12-05"}))
+    db.session.commit()
+    html, _ = _social_page(app, {"table": "news", "display": "table"}, "datalist")
+    assert "<td>5 December 2026</td>" in html
+    html, _ = _social_page(app, {"table": "news", "display": "table", "date_format": "iso"}, "datalist")
+    assert "<td>2026-12-05</td>" in html

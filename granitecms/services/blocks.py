@@ -148,6 +148,68 @@ def _prepare_social(props, renderer, ctx):
     return {"links": social.links(props)}
 
 
+_YOUTUBE = re.compile(r"(?:youtu\.be/|youtube(?:-nocookie)?\.com/(?:watch\?(?:[^#\s]*&)?v=|embed/|shorts/|live/|v/))([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])", re.I)
+_VIMEO = re.compile(r"vimeo\.com/(?:video/|channels/[^/\s]+/|groups/[^/\s]+/videos/)?(\d{5,12})(?:/([0-9a-f]{6,16}))?", re.I)
+_START = re.compile(r"[?&#](?:t|start)=(\d+)s?(?:$|[&#])", re.I)
+RATIOS = {"16-9": "16 / 9", "4-3": "4 / 3", "1-1": "1 / 1", "9-16": "9 / 16"}
+
+
+def video_source(address):
+    """What a pasted video address points to: the player to load and a page to fall back on."""
+    address = str(address or "").strip()
+    start = _START.search(address)
+    found = _YOUTUBE.search(address)
+    if found:
+        vid = found.group(1)
+        extra = f"&start={start.group(1)}" if start else ""
+        return {"service": "YouTube", "id": vid,
+                "embed": f"https://www.youtube-nocookie.com/embed/{vid}?autoplay=1&rel=0{extra}",
+                "watch": f"https://www.youtube.com/watch?v={vid}",
+                "thumbnail": f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg"}
+    found = _VIMEO.search(address)
+    if found:
+        vid, key = found.group(1), found.group(2)
+        return {"service": "Vimeo", "id": vid,
+                "embed": f"https://player.vimeo.com/video/{vid}?autoplay=1&dnt=1" + (f"&h={key}" if key else ""),
+                "watch": f"https://vimeo.com/{vid}" + (f"/{key}" if key else ""), "thumbnail": ""}
+    return None
+
+
+def _prepare_video(props, renderer, ctx):
+    address = str(props.get("url") or "").strip()
+    source = video_source(address)
+    poster = str(props.get("poster") or "")
+    media_url = ctx["media_url"]
+    if source and not poster and props.get("service_image") and source["thumbnail"]:
+        poster_url = source["thumbnail"]
+    else:
+        poster_url = media_url(poster) if poster else ""
+    return {"source": source, "poster_url": poster_url, "unknown": bool(address) and source is None,
+            "ratio": RATIOS.get(props.get("ratio"), RATIOS["16-9"])}
+
+
+def _prepare_accordion(props, renderer, ctx):
+    """Questions and answers taken from a data table, when one is chosen."""
+    table = renderer.table(props.get("table")) if props.get("table") else None
+    if table is None:
+        return {"items": [], "missing": bool(props.get("table"))}
+    by_key = {c["key"]: c for c in table.columns}
+    question = str(props.get("question_column") or "").strip()
+    answer = str(props.get("answer_column") or "").strip()
+    texts = [c["key"] for c in table.columns if c["type"] in ("text", "longtext", "richtext")]
+    question = question if question in by_key else (texts[0] if texts else "")
+    answer = answer if answer in by_key else next((k for k in texts if k != question), "")
+    items = []
+    for row in renderer.table_rows(table.slug):
+        title, body = row.get(question), row.get(answer)
+        if title in (None, "") or body in (None, ""):
+            continue
+        rich = by_key[answer]["type"] == "richtext"
+        items.append({"title": title, "html": body if rich else None,
+                      "lines": [] if rich else [line for line in str(body).splitlines() if line.strip()]})
+    return {"items": items, "missing": False}
+
+
 # Where each network accepts a link to share. URL and TITLE are filled in.
 SHARE_TARGETS = [
     ("facebook", "Facebook", "https://www.facebook.com/sharer/sharer.php?u=__URL__"),
@@ -192,6 +254,7 @@ _CELL = """{% macro cell(row, c) -%}
 {%- elif c.type == 'boolean' -%}{{ 'Yes' if v else 'No' }}
 {%- elif c.type == 'url' -%}<a href="{{ v }}">{{ v }}</a>
 {%- elif c.type == 'email' -%}<a href="mailto:{{ v }}">{{ v }}</a>
+{%- elif c.type == 'date' -%}{{ v|dateformat(props.date_format or 'long') }}
 {%- elif c.type == 'media' -%}<img src="{{ media_url(v) }}" alt="" loading="lazy">
 {%- elif c.type == 'gallery' -%}{% for image in v %}<img src="{{ media_url(image) }}" alt="" loading="lazy"> {% endfor %}
 {%- else -%}{{ v }}{%- endif -%}
@@ -206,6 +269,7 @@ _SLIDES_JS = """<script>(function(box){var s=box.querySelectorAll('.g-slide'),d=
 _SHARE_JS = """<script>(function(){if(window.gShareReady)return;window.gShareReady=1;document.addEventListener('click',function(e){var a=e.target.closest('[data-g-share]');if(!a)return;var u=a.getAttribute('data-g-url')||location.href.split('#')[0];if(a.getAttribute('data-g-share')==='copy'){e.preventDefault();var n=a.querySelector('.g-social-name'),was=n.textContent,done=function(){n.textContent='Link copied';a.classList.add('is-done');setTimeout(function(){n.textContent=was;a.classList.remove('is-done');},2000);};if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(u).then(done,function(){window.prompt('Copy this link',u);});else window.prompt('Copy this link',u);return;}var p=a.getAttribute('data-g-pattern');if(p)a.href=p.replace('__URL__',encodeURIComponent(u)).replace('__TITLE__',encodeURIComponent(document.title));});})();</script>"""
 _SOCIAL_CLASSES = """g-social g-social-{{ props.shape or 'plain' }} g-social-{{ props.size or 'm' }} g-social-color-{{ props.color or 'text' }}{% if props.align %} g-align-{{ props.align }}{% endif %} {{ props.css_class }}"""
 _SOCIAL_NAME = """<span class="g-social-name{% if not props.names %} g-social-hidden{% endif %}">"""
+_VIDEO_JS = """<script>(function(){if(window.gVideoReady)return;window.gVideoReady=1;document.addEventListener('click',function(e){var a=e.target.closest('[data-g-video]');if(!a||e.ctrlKey||e.metaKey||e.shiftKey)return;e.preventDefault();var f=document.createElement('iframe');f.src=a.getAttribute('data-g-video');f.title=a.getAttribute('data-g-title')||'Video';f.allow='autoplay; fullscreen; picture-in-picture; encrypted-media';f.allowFullscreen=true;f.setAttribute('referrerpolicy','strict-origin-when-cross-origin');a.parentNode.replaceChild(f,a);f.focus();});})();</script>"""
 _LIGHTBOX_JS = """<script>(function(){if(window.gLightboxReady)return;window.gLightboxReady=1;var d,img,list=[],at=0;function show(i){at=(i+list.length)%list.length;img.src=list[at].href;}function build(){d=document.createElement('dialog');d.className='g-lightbox';d.innerHTML='<button type="button" class="g-lightbox-prev" aria-label="Previous image">&#8249;</button><img alt=""><button type="button" class="g-lightbox-next" aria-label="Next image">&#8250;</button><button type="button" class="g-lightbox-close" aria-label="Close">&#215;</button>';img=d.querySelector('img');document.body.appendChild(d);d.addEventListener('click',function(e){var c=e.target.className||'';if(c==='g-lightbox-prev')show(at-1);else if(c==='g-lightbox-next')show(at+1);else if(e.target!==img)d.close();});d.addEventListener('keydown',function(e){if(e.key==='ArrowLeft')show(at-1);if(e.key==='ArrowRight')show(at+1);});}document.addEventListener('click',function(e){var a=e.target.closest('[data-g-lightbox] a');if(!a||!window.HTMLDialogElement||e.ctrlKey||e.metaKey||e.shiftKey)return;e.preventDefault();if(!d)build();list=Array.prototype.slice.call(a.closest('[data-g-lightbox]').querySelectorAll('a'));d.classList.toggle('g-lightbox-single',list.length<2);show(list.indexOf(a));d.showModal();});})();</script>"""
 
 BUILTIN = [
@@ -356,6 +420,70 @@ BUILTIN = [
         template="""{% if links or props.copy_link %}<div{{ attrs }} class="g-share{% if props.align %} g-align-{{ props.align }}{% endif %} {{ props.css_class }}">{% if props.label %}<span class="g-share-label">{{ props.label }}</span>{% endif %}<ul class='""" + _SOCIAL_CLASSES.replace("{% if props.align %} g-align-{{ props.align }}{% endif %} {{ props.css_class }}", "") + """'>{% for l in links %}<li><a class="g-social-link g-social-{{ l.key }}" href="{{ l.url }}" data-g-share="{{ l.key }}"{% if share_url %} data-g-url="{{ share_url }}"{% else %} data-g-pattern="{{ l.pattern }}"{% endif %}{% if l.external %} target="_blank" rel="noopener noreferrer"{% endif %} title="{{ l.title }}">{{ l.icon }}""" + _SOCIAL_NAME + """{% if props.names %}{{ l.label }}{% else %}{{ l.title }}{% endif %}</span></a></li>{% endfor %}{% if props.copy_link %}<li><button type="button" class="g-social-link g-social-copy" data-g-share="copy"{% if share_url %} data-g-url="{{ share_url }}"{% endif %} title="Copy link">{{ copy_icon }}""" + _SOCIAL_NAME + """Copy link</span></button></li>{% endif %}</ul>""" + _SHARE_JS + """</div>{% endif %}""",
     ),
     BlockType(
+        "video", "Video", icon="monitor", summary_key="title", prepare=_prepare_video,
+        description="A YouTube or Vimeo video, or a video file from the media library.",
+        fields=[
+            {"key": "url", "label": "YouTube or Vimeo address", "type": "text", "placeholder": "https://www.youtube.com/watch?v=…",
+             "help": "Paste the address of the video's page. Nothing is loaded from YouTube or Vimeo until the visitor presses play."},
+            {"key": "file", "label": "Or a video file", "type": "media",
+             "help": "An MP4 or WebM file from the media library. Used when no address is given."},
+            {"key": "title", "label": "Title", "type": "text",
+             "help": "Says what the video is. Shown on the play button and read out by screen readers."},
+            {"key": "poster", "label": "Preview image", "type": "media",
+             "help": "Shown before the video plays. Without one the video area is dark."},
+            {"key": "service_image", "label": "Use YouTube's own preview image", "type": "boolean",
+             "help": "Only when no preview image is chosen. The image comes from YouTube, so YouTube is contacted when the page opens."},
+            {"key": "ratio", "label": "Shape", "type": "select", "default": "16-9",
+             "options": _opts(("16-9", "Widescreen (16:9)"), ("4-3", "Standard (4:3)"), ("1-1", "Square"), ("9-16", "Upright (9:16)"))},
+            {"key": "size", "label": "Size", "type": "select", "default": "full",
+             "options": _opts(("full", "Full width"), ("medium", "Medium"), ("small", "Small"))},
+            {"key": "caption", "label": "Caption", "type": "text"},
+        ],
+        template="""{% if source or props.file %}<figure{{ attrs }} class="g-video g-video-{{ props.size or 'full' }} {{ props.css_class }}"><div class="g-video-frame" style="aspect-ratio:{{ ratio }}">{% if source %}<a class="g-video-play" href="{{ source.watch }}" target="_blank" rel="noopener noreferrer" data-g-video="{{ source.embed }}" data-g-title="{{ props.title or 'Video' }}">{% if poster_url %}<img src="{{ poster_url }}" alt="" loading="lazy">{% endif %}<span class="g-video-button" aria-hidden="true"></span><span class="g-video-label">Play{% if props.title %}: {{ props.title }}{% else %} video{% endif %}<small>Loads from {{ source.service }}</small></span></a>{% else %}<video controls preload="metadata" src="{{ media_url(props.file) }}"{% if poster_url %} poster="{{ poster_url }}"{% endif %}{% if props.title %} aria-label="{{ props.title }}"{% endif %}></video>{% endif %}</div>{% if props.caption %}<figcaption>{{ props.caption }}</figcaption>{% endif %}{% if source %}""" + _VIDEO_JS + """{% endif %}</figure>{% elif preview %}<div{{ attrs }} class="g-placeholder">{% if unknown %}This is not a YouTube or Vimeo video address{% else %}Paste a video address or choose a video file{% endif %}</div>{% endif %}""",
+    ),
+    BlockType(
+        "accordion", "Accordion / FAQ", icon="group", container=True, prepare=_prepare_accordion,
+        description="Questions that open to show their answers. Put Accordion items inside, or fill it from a data table.",
+        fields=[
+            {"key": "table", "label": "Fill from a data table", "type": "table",
+             "help": "Optional. Each row becomes one question. Leave empty to add Accordion items by hand."},
+            {"key": "question_column", "label": "Column with the questions", "type": "text",
+             "help": "The column's key, for example question. Blank uses the first text column."},
+            {"key": "answer_column", "label": "Column with the answers", "type": "text",
+             "help": "The column's key, for example answer. Blank uses the next text column."},
+            {"key": "style", "label": "Style", "type": "select", "default": "lines",
+             "options": _opts(("lines", "Lines between questions"), ("boxes", "Each question in a box"))},
+        ],
+        template="""{% if items or child_list %}<div{{ attrs }} class="g-accordion g-accordion-{{ props.style or 'lines' }} {{ props.css_class }}">{{ children }}{% for item in items %}<details class="g-accordion-item"><summary>{{ item.title }}</summary><div class="g-accordion-body g-richtext">{% if item.html is not none %}{{ item.html }}{% else %}{% for line in item.lines %}<p>{{ line }}</p>{% endfor %}{% endif %}</div></details>{% endfor %}</div>{% elif preview %}<div{{ attrs }} class="g-placeholder">{% if missing %}Choose a data table that exists{% else %}Add Accordion items inside this block{% endif %}</div>{% endif %}""",
+    ),
+    BlockType(
+        "accordion_item", "Accordion item", icon="chevron-down", summary_key="title", prepare=_prepare_richtext,
+        description="One question and its answer. Place it inside an Accordion / FAQ block.",
+        fields=[
+            {"key": "title", "label": "Question or heading", "type": "text", "default": "A question"},
+            {"key": "html", "label": "Answer", "type": "richtext", "default": "<p>The answer.</p>"},
+            {"key": "open", "label": "Open when the page loads", "type": "boolean"},
+        ],
+        template="""<details{{ attrs }} class="g-accordion-item {{ props.css_class }}"{% if props.open %} open{% endif %}><summary>{{ props.title }}</summary><div class="g-accordion-body g-richtext">{{ rich|safe }}</div></details>""",
+    ),
+    BlockType(
+        "cta", "Call to action", icon="rocket", summary_key="title",
+        description="A coloured panel with a heading, a line of text and one or two buttons.",
+        fields=[
+            {"key": "title", "label": "Heading", "type": "text", "default": "Ready to get started?"},
+            {"key": "text", "label": "Text", "type": "textarea", "default": "Tell visitors what to do next."},
+            {"key": "button_label", "label": "Button label", "type": "text", "default": "Contact us"},
+            {"key": "button_url", "label": "Button link", "type": "url", "default": "/"},
+            {"key": "button2_label", "label": "Second button label", "type": "text"},
+            {"key": "button2_url", "label": "Second button link", "type": "url"},
+            {"key": "style", "label": "Colour", "type": "select", "default": "primary",
+             "options": _opts(("primary", "Theme primary colour"), ("dark", "Dark"), ("light", "Light"), ("outline", "Outline only"))},
+            {"key": "layout", "label": "Layout", "type": "select", "default": "center",
+             "options": _opts(("center", "Centred"), ("split", "Text left, buttons right"))},
+        ],
+        template="""<div{{ attrs }} class="g-cta g-cta-{{ props.style or 'primary' }} g-cta-{{ props.layout or 'center' }} {{ props.css_class }}"><div class="g-cta-text">{% if props.title %}<h2>{{ props.title }}</h2>{% endif %}{% if props.text %}<p>{{ props.text }}</p>{% endif %}</div>{% if (props.button_label and props.button_url) or (props.button2_label and props.button2_url) %}<p class="g-cta-buttons">{% if props.button_label and props.button_url %}<a class="g-button g-cta-main" href="{{ props.button_url }}">{{ props.button_label }}</a>{% endif %}{% if props.button2_label and props.button2_url %}<a class="g-button g-button-outline" href="{{ props.button2_url }}">{{ props.button2_label }}</a>{% endif %}</p>{% endif %}</div>""",
+    ),
+    BlockType(
         "hero", "Hero", icon="hero", summary_key="title",
         description="Large introduction with headline, text, buttons and optional image.",
         fields=[
@@ -428,6 +556,9 @@ BUILTIN = [
             {"key": "filter_column", "label": "Filter column", "type": "text"},
             {"key": "filter_value", "label": "Filter value", "type": "text"},
             {"key": "limit", "label": "Limit", "type": "number", "help": "0 or blank shows every row."},
+            {"key": "date_format", "label": "Show dates as", "type": "select", "default": "long",
+             "options": _opts(("long", "15 December 2026"), ("short", "15 Dec 2026"), ("us", "December 15, 2026"),
+                              ("numeric", "15/12/2026"), ("iso", "2026-12-15"))},
             {"key": "visitor_filter", "label": "Filter buttons for visitors", "type": "text",
              "help": "A column key, for example category. Visitors get a button for each value "
                      "and can narrow the list to it. Blank shows no buttons."},
